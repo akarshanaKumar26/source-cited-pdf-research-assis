@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/common.v1.schema.json",
+  "title": "Common Shared Types (v1 Draft)",
+  "$defs": {
+    "ContractVersion": {
+      "type": "string",
+      "const": "1.0.0-draft"
+    },
+    "WorkspacePrivacyMode": {
+      "type": "string",
+      "enum": ["local_private", "cloud_synced"]
+    },
+    "DocumentProcessingState": {
+      "type": "string",
+      "enum": ["pending", "processing", "ready", "failed"]
+    },
+    "VerificationState": {
+      "type": "string",
+      "enum": ["supported", "contradicted", "insufficient"]
+    },
+    "EvidenceReference": {
+      "type": "object",
+      "required": [
+        "evidence_id",
+        "document_id",
+        "chunk_id",
+        "page_number",
+        "original_text"
+      ],
+      "properties": {
+        "evidence_id": { "type": "string", "minLength": 1 },
+        "document_id": { "type": "string", "minLength": 1 },
+        "chunk_id": { "type": "string", "minLength": 1 },
+        "page_number": { "type": "integer", "minimum": 1 },
+        "original_text": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

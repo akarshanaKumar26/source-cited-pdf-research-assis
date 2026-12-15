@@ -1,0 +1,21 @@
+# CODEOWNERS — Pending Configuration
+#
+# Actual GitHub usernames for Member 1 and Member 2 are not yet configured.
+# Do not invent usernames. Populate this file once GitHub handles are confirmed.
+#
+# Intended Ownership Mapping:
+# /intelligence/                  @<member-1-github-handle>
+# /research/                      @<member-1-github-handle>
+#
+# /frontend/                      @<member-2-github-handle>
+# /backend/                       @<member-2-github-handle>
+# /local_runtime/                 @<member-2-github-handle>
+# /worker/                        @<member-2-github-handle>
+# /infrastructure/                @<member-2-github-handle>
+#
+# Shared Protected Areas (require both members):
+# /contracts/                     @<member-1-github-handle> @<member-2-github-handle>
+# /tests/integration/             @<member-1-github-handle> @<member-2-github-handle>
+# /tests/end_to_end/              @<member-1-github-handle> @<member-2-github-handle>
+# /docker-compose.yml             @<member-1-github-handle> @<member-2-github-handle>
+# /.github/                       @<member-1-github-handle> @<member-2-github-handle>

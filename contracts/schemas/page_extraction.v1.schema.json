@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/page_extraction.v1.schema.json",
+  "title": "PageExtraction (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "document_id",
+    "page_number",
+    "raw_text",
+    "normalized_text",
+    "extractor_name"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "document_id": { "type": "string", "minLength": 1 },
+    "page_number": { "type": "integer", "minimum": 1 },
+    "raw_text": { "type": "string" },
+    "normalized_text": { "type": "string" },
+    "extractor_name": { "type": "string" },
+    "char_count": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/processing_job.v1.schema.json",
+  "title": "ProcessingJob (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "job_id",
+    "document_id",
+    "workspace_id",
+    "status",
+    "created_at"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "job_id": { "type": "string", "minLength": 1 },
+    "document_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "status": { "$ref": "common.v1.schema.json#/$defs/DocumentProcessingState" },
+    "error_message": { "type": ["string", "null"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "completed_at": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "additionalProperties": false
+}

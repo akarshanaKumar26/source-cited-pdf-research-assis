@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/document_metadata.v1.schema.json",
+  "title": "DocumentMetadata (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "document_id",
+    "workspace_id",
+    "privacy_mode",
+    "filename",
+    "sha256",
+    "page_count",
+    "processing_state",
+    "created_at"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "document_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "privacy_mode": { "$ref": "common.v1.schema.json#/$defs/WorkspacePrivacyMode" },
+    "filename": { "type": "string", "minLength": 1 },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "file_size_bytes": { "type": "integer", "minimum": 0 },
+    "page_count": { "type": "integer", "minimum": 0 },
+    "processing_state": { "$ref": "common.v1.schema.json#/$defs/DocumentProcessingState" },
+    "error_message": { "type": ["string", "null"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "additionalProperties": false
+}

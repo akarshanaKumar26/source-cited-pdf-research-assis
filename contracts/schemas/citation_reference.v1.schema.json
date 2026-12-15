@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/citation_reference.v1.schema.json",
+  "title": "CitationReference (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "citation_index",
+    "claim_id",
+    "evidence"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "citation_index": { "type": "integer", "minimum": 1 },
+    "claim_id": { "type": "string", "minLength": 1 },
+    "evidence": { "$ref": "common.v1.schema.json#/$defs/EvidenceReference" }
+  },
+  "additionalProperties": false
+}

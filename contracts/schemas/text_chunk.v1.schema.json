@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/text_chunk.v1.schema.json",
+  "title": "TextChunk (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "chunk_id",
+    "document_id",
+    "page_number",
+    "chunk_index",
+    "text",
+    "token_count"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "chunk_id": { "type": "string", "minLength": 1 },
+    "document_id": { "type": "string", "minLength": 1 },
+    "page_number": { "type": "integer", "minimum": 1 },
+    "chunk_index": { "type": "integer", "minimum": 0 },
+    "text": { "type": "string", "minLength": 1 },
+    "token_count": { "type": "integer", "minimum": 0 },
+    "char_start": { "type": "integer", "minimum": 0 },
+    "char_end": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": false
+}

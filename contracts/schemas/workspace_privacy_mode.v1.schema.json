@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/workspace_privacy_mode.v1.schema.json",
+  "title": "WorkspacePrivacyConfig (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "workspace_id",
+    "privacy_mode",
+    "sync_consent_granted"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "privacy_mode": { "$ref": "common.v1.schema.json#/$defs/WorkspacePrivacyMode" },
+    "sync_consent_granted": { "type": "boolean" },
+    "sync_consent_timestamp": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "additionalProperties": false
+}

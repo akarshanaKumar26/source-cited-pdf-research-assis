@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/answer_response.v1.schema.json",
+  "title": "AnswerResponse (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "query_id",
+    "workspace_id",
+    "privacy_mode",
+    "abstained",
+    "answer_text",
+    "claims",
+    "verifications",
+    "citations"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "query_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "privacy_mode": { "$ref": "common.v1.schema.json#/$defs/WorkspacePrivacyMode" },
+    "abstained": { "type": "boolean" },
+    "abstention_reason": { "type": ["string", "null"] },
+    "answer_text": { "type": "string" },
+    "claims": {
+      "type": "array",
+      "items": { "$ref": "generated_claim.v1.schema.json" }
+    },
+    "verifications": {
+      "type": "array",
+      "items": { "$ref": "verification_result.v1.schema.json" }
+    },
+    "citations": {
+      "type": "array",
+      "items": { "$ref": "citation_reference.v1.schema.json" }
+    }
+  },
+  "additionalProperties": false
+}

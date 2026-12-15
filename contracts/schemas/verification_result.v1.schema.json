@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/verification_result.v1.schema.json",
+  "title": "VerificationResult (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "claim_id",
+    "state",
+    "evidence_ids_valid",
+    "checked_evidence_ids"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "claim_id": { "type": "string", "minLength": 1 },
+    "state": { "$ref": "common.v1.schema.json#/$defs/VerificationState" },
+    "evidence_ids_valid": { "type": "boolean" },
+    "checked_evidence_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "rationale": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

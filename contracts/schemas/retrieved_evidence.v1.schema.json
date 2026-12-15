@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/retrieved_evidence.v1.schema.json",
+  "title": "RetrievedEvidence (v1 Draft)",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "evidence",
+    "retrieval_method",
+    "score",
+    "rank"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "evidence": { "$ref": "common.v1.schema.json#/$defs/EvidenceReference" },
+    "retrieval_method": { "type": "string", "enum": ["dense", "sparse", "hybrid_rrf"] },
+    "score": { "type": "number" },
+    "rank": { "type": "integer", "minimum": 1 }
+  },
+  "additionalProperties": false
+}
