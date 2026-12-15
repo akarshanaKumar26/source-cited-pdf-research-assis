@@ -1,37 +1,40 @@
-# Shared Interface Contracts (v1 Draft)
+# Shared Interface Contracts (`1.0.0-rc.1`)
 
-> **Status:** `1.0.0-draft` — Foundation draft pending joint review by Member 1 (`feature/intelligence`) and Member 2 (`feature/platform`). Do not build full application logic around unreviewed assumptions.
+> **Status:** `1.0.0-rc.1` (Release Candidate) — Pending final validation and supervising architect acceptance before promotion to `1.0.0`.
 
-## Purpose
+## 1. Core Invariants & Rules
 
-These contracts define the shared data structures exchanged between `frontend/`, `backend/`, `intelligence/`, `local_runtime/`, and `worker/`. Both `local_private` and `cloud_synced` runtimes must use these exact schemas.
+1. **Deterministic Evidence Traceability:** Every `EvidenceReference` must preserve `evidence_id`, `document_id`, `document_version`, `chunk_id`, `page_number` (1-based physical PDF page), and `original_text` (a trusted server-resolved excerpt, never model-generated).
+2. **Identifier Uniqueness & Integrity:**
+   - `document_id` + `document_version` uniquely identifies an immutable document snapshot.
+   - `chunk_id` is unique within a document version; `evidence_id` is unique within a query's retrieved evidence set.
+   - `claim_id` is unique within an `AnswerResponse` or `ExperimentMetadata` record; `citation_index` is 1-based and unique within `AnswerResponse.citations`.
+3. **Privacy Boundaries:**
+   - `local_private` workspaces never transmit documents, chunks, embeddings, prompts, or answers to a hosted backend or Supabase.
+   - `cloud_synced` requires `sync_consent_granted: true` and `sync_consent_timestamp` **plus** application-level authorization (schema validation alone is insufficient).
+   - `DocumentMetadata` never exposes internal filesystem paths or privileged storage URLs.
+4. **Error Handling:** `ErrorResponse` exposes only a stable `error_code`, safe user-facing `message`, and optional `request_id`/`retryable` flag—never secrets or stack traces.
 
-## Core Invariants
+## 2. Producer-Consumer Mapping
 
-1. **Deterministic Evidence Traceability:** Every evidence reference (`EvidenceReference`) must preserve:
-   - `evidence_id`
-   - `document_id`
-   - `chunk_id`
-   - `page_number` (1-indexed PDF page number)
-   - `original_text`
-2. **Enumerated States:**
-   - **Workspace Privacy Modes:** `local_private`, `cloud_synced`
-   - **Document Processing States:** `pending`, `processing`, `ready`, `failed`
-   - **Verification States:** `supported`, `contradicted`, `insufficient`
+| Contract Schema | Producer(s) | Consumer(s) |
+| :--- | :--- | :--- |
+| `common.v1.schema.json` | Shared (`contracts/`) | All modules |
+| `document_metadata.v1.schema.json` | `backend/`, `local_runtime/` | `frontend/`, `worker/`, `intelligence/` |
+| `page_extraction.v1.schema.json` | `intelligence/ingestion/`, `intelligence/preprocessing/` | `intelligence/chunking/` |
+| `text_chunk.v1.schema.json` | `intelligence/chunking/` | `intelligence/embeddings/`, `intelligence/retrieval/`, `backend/` |
+| `retrieved_evidence.v1.schema.json` | `intelligence/retrieval/` | `intelligence/generation/`, `intelligence/verification/`, `intelligence/citations/` |
+| `generated_claim.v1.schema.json` | `intelligence/generation/` | `intelligence/verification/`, `intelligence/citations/`, `research/` |
+| `verification_result.v1.schema.json` | `intelligence/verification/`, `intelligence/citations/` | `intelligence/abstention/`, `backend/`, `research/evaluation/` |
+| `citation_reference.v1.schema.json` | `intelligence/citations/` | `backend/`, `local_runtime/`, `frontend/` |
+| `question_request.v1.schema.json` | `frontend/` | `backend/`, `local_runtime/`, `intelligence/pipeline/` |
+| `answer_response.v1.schema.json` | `intelligence/pipeline/`, `backend/`, `local_runtime/` | `frontend/`, `research/evaluation/` |
+| `processing_job.v1.schema.json` | `backend/`, `worker/`, `local_runtime/` | `frontend/` |
+| `workspace_privacy_mode.v1.schema.json` | `backend/`, `local_runtime/` | `frontend/`, `backend/synchronization/` |
+| `error_response.v1.schema.json` | `backend/`, `local_runtime/`, `worker/` | `frontend/`, `tests/` |
+| `experiment_metadata.v1.schema.json` | `research/experiments/`, `intelligence/pipeline/` | `research/evaluation/`, `research/notebooks/` |
 
-## Schema Index (`contracts/schemas/`)
+## 3. JSON Schema vs. Runtime Validation Split
 
-- `common.v1.schema.json` — Shared enums (`WorkspacePrivacyMode`, `DocumentProcessingState`, `VerificationState`) and `EvidenceReference`
-- `document_metadata.v1.schema.json` — Document record and lifecycle state
-- `page_extraction.v1.schema.json` — Per-page extracted text from a PDF
-- `text_chunk.v1.schema.json` — Page-aware text chunk for embedding & retrieval
-- `retrieved_evidence.v1.schema.json` — Ranked retrieval hit with deterministic `evidence_id`
-- `generated_claim.v1.schema.json` — Atomic claim produced by the answer generator
-- `verification_result.v1.schema.json` — Claim-level verification outcome
-- `citation_reference.v1.schema.json` — Verified citation attached to an answer
-- `answer_response.v1.schema.json` — Full QA response including claims, citations, and abstention metadata
-- `processing_job.v1.schema.json` — Asynchronous ingestion/indexing job record
-
-## Examples (`contracts/examples/`)
-
-- `qa_pipeline_example.v1.json` — Minimal synthetic example illustrating the contract shapes (not a real research output).
+- **JSON Schema (`Draft 2020-12`):** Field presence, primitive types, regex patterns (`sha256`, `error_code`), enum membership, `minimum`/`minLength`, `additionalProperties: false`, `verifier_failed -> state == "insufficient"`, and `cloud_synced -> sync_consent_granted & sync_consent_timestamp`.
+- **Runtime / Application Validation:** Cross-field `char_end >= char_start`, `abstained == (answer_outcome == "abstained")`, verified-answer citation integrity (`retained_claims` must all have `state == "supported"` and `evidence_ids_valid == true`), duplicate ID checks across arrays, valid `ProcessingJob` state transitions (`pending -> processing -> ready | failed`), and workspace authorization checks.

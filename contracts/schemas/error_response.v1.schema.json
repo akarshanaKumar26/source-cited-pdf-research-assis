@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/error_response.v1.schema.json",
+  "title": "ErrorResponse (v1.0.0-rc.1)",
+  "description": "Safe user-facing error envelope; must never expose secrets, stack traces, or internal paths.",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "error_code",
+    "message"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "error_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "message": { "type": "string", "minLength": 1 },
+    "request_id": { "type": ["string", "null"], "minLength": 1 },
+    "retryable": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

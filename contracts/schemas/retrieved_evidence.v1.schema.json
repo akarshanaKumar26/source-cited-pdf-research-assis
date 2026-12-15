@@ -1,20 +1,35 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/retrieved_evidence.v1.schema.json",
-  "title": "RetrievedEvidence (v1 Draft)",
+  "title": "RetrievedEvidence (v1.0.0-rc.1)",
+  "description": "Ranked retrieval hit. Raw dense, sparse, and fusion scores do not share a common scale.",
   "type": "object",
   "required": [
     "contract_version",
+    "query_id",
+    "retrieval_config_id",
     "evidence",
     "retrieval_method",
     "score",
+    "score_semantics",
     "rank"
   ],
   "properties": {
     "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "query_id": { "type": "string", "minLength": 1 },
+    "retrieval_config_id": { "type": "string", "minLength": 1 },
     "evidence": { "$ref": "common.v1.schema.json#/$defs/EvidenceReference" },
-    "retrieval_method": { "type": "string", "enum": ["dense", "sparse", "hybrid_rrf"] },
+    "retrieval_method": { "$ref": "common.v1.schema.json#/$defs/RetrievalMethod" },
     "score": { "type": "number" },
+    "score_semantics": {
+      "type": "string",
+      "enum": [
+        "cosine_similarity_higher_is_better",
+        "l2_distance_lower_is_better",
+        "bm25_unbounded_higher_is_better",
+        "rrf_rank_fusion_higher_is_better"
+      ]
+    },
     "rank": { "type": "integer", "minimum": 1 }
   },
   "additionalProperties": false

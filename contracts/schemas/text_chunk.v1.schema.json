@@ -1,25 +1,34 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/text_chunk.v1.schema.json",
-  "title": "TextChunk (v1 Draft)",
+  "title": "TextChunk (v1.0.0-rc.1)",
+  "description": "Page-aware text chunk with offsets relative to normalized page text; runtime validation enforces char_end >= char_start.",
   "type": "object",
   "required": [
     "contract_version",
     "chunk_id",
     "document_id",
+    "document_version",
     "page_number",
     "chunk_index",
     "text",
-    "token_count"
+    "token_count",
+    "tokenizer_id",
+    "chunking_config_id",
+    "char_start",
+    "char_end"
   ],
   "properties": {
     "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
     "chunk_id": { "type": "string", "minLength": 1 },
     "document_id": { "type": "string", "minLength": 1 },
+    "document_version": { "type": "integer", "minimum": 1 },
     "page_number": { "type": "integer", "minimum": 1 },
     "chunk_index": { "type": "integer", "minimum": 0 },
     "text": { "type": "string", "minLength": 1 },
     "token_count": { "type": "integer", "minimum": 0 },
+    "tokenizer_id": { "type": "string", "minLength": 1 },
+    "chunking_config_id": { "type": "string", "minLength": 1 },
     "char_start": { "type": "integer", "minimum": 0 },
     "char_end": { "type": "integer", "minimum": 0 }
   },

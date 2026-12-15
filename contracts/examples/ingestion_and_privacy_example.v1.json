@@ -1,0 +1,136 @@
+{
+  "document_metadata": {
+    "contract_version": "1.0.0-rc.1",
+    "document_id": "doc_example_001",
+    "document_version": 1,
+    "workspace_id": "ws_local_001",
+    "owner_id": null,
+    "privacy_mode": "local_private",
+    "filename": "synthetic_sample.pdf",
+    "mime_type": "application/pdf",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "file_size_bytes": 1024,
+    "page_count": 2,
+    "processing_state": "ready",
+    "error_message": null,
+    "created_at": "2026-12-15T06:00:00Z",
+    "updated_at": "2026-12-15T06:01:00Z"
+  },
+  "page_extraction": {
+    "contract_version": "1.0.0-rc.1",
+    "document_id": "doc_example_001",
+    "document_version": 1,
+    "page_number": 2,
+    "raw_text": "Embeddings should initially run on CPU.",
+    "normalized_text": "Embeddings should initially run on CPU.",
+    "extractor_name": "pymupdf",
+    "extractor_version": "1.24.0",
+    "is_empty_text": false,
+    "suspected_scanned": false,
+    "char_count": 39
+  },
+  "text_chunk": {
+    "contract_version": "1.0.0-rc.1",
+    "chunk_id": "chk_doc_example_001_v1_p2_0",
+    "document_id": "doc_example_001",
+    "document_version": 1,
+    "page_number": 2,
+    "chunk_index": 0,
+    "text": "Embeddings should initially run on CPU.",
+    "token_count": 7,
+    "tokenizer_id": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunking_config_id": "page_aware_512_64",
+    "char_start": 0,
+    "char_end": 39
+  },
+  "retrieved_evidence": {
+    "contract_version": "1.0.0-rc.1",
+    "query_id": "qry_example_001",
+    "retrieval_config_id": "dense_top5_v1",
+    "evidence": {
+      "evidence_id": "ev_001",
+      "document_id": "doc_example_001",
+      "document_version": 1,
+      "chunk_id": "chk_doc_example_001_v1_p2_0",
+      "page_number": 2,
+      "original_text": "Embeddings should initially run on CPU."
+    },
+    "retrieval_method": "dense",
+    "score": 0.91,
+    "score_semantics": "cosine_similarity_higher_is_better",
+    "rank": 1
+  },
+  "question_request": {
+    "contract_version": "1.0.0-rc.1",
+    "query_id": "qry_example_001",
+    "workspace_id": "ws_local_001",
+    "privacy_mode": "local_private",
+    "question_text": "Where should embeddings initially run?",
+    "document_ids": ["doc_example_001"],
+    "processing_options": {
+      "top_k": 5,
+      "retrieval_method": "dense",
+      "enable_verification": true,
+      "allow_abstention": true
+    }
+  },
+  "processing_job": {
+    "contract_version": "1.0.0-rc.1",
+    "job_id": "job_example_001",
+    "document_id": "doc_example_001",
+    "document_version": 1,
+    "workspace_id": "ws_local_001",
+    "status": "ready",
+    "stage": "completed",
+    "error": null,
+    "created_at": "2026-12-15T06:00:00Z",
+    "started_at": "2026-12-15T06:00:05Z",
+    "completed_at": "2026-12-15T06:01:00Z"
+  },
+  "workspace_privacy_mode": {
+    "contract_version": "1.0.0-rc.1",
+    "workspace_id": "ws_cloud_001",
+    "privacy_mode": "cloud_synced",
+    "sync_consent_granted": true,
+    "sync_consent_timestamp": "2026-12-15T05:55:00Z"
+  },
+  "error_response": {
+    "contract_version": "1.0.0-rc.1",
+    "error_code": "DOCUMENT_NOT_FOUND",
+    "message": "The requested document was not found in this workspace.",
+    "request_id": "req_001",
+    "retryable": false
+  },
+  "experiment_metadata": {
+    "contract_version": "1.0.0-rc.1",
+    "experiment_id": "exp_group_c_001",
+    "experiment_group": "C",
+    "dataset_version": "synthetic_v1",
+    "generator_model_id": "qwen3:4b",
+    "verifier_model_id": "qwen3:4b",
+    "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2",
+    "prompt_version": "qa_v1",
+    "chunking_config_id": "page_aware_512_64",
+    "retrieval_config": {
+      "method": "dense",
+      "top_k": 5,
+      "chunk_size": 512,
+      "chunk_overlap": 64,
+      "rrf_k": null
+    },
+    "timing_ms": {
+      "retrieval_ms": 18.2,
+      "generation_ms": 410.0,
+      "verification_ms": 120.5,
+      "total_ms": 548.7
+    },
+    "raw_claims": [
+      {
+        "contract_version": "1.0.0-rc.1",
+        "claim_id": "clm_001",
+        "claim_text": "Embeddings initially execute on CPU.",
+        "cited_evidence_ids": ["ev_001"]
+      }
+    ]
+  }
+}

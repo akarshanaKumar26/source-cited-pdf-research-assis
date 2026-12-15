@@ -1,14 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/verification_result.v1.schema.json",
-  "title": "VerificationResult (v1 Draft)",
+  "title": "VerificationResult (v1.0.0-rc.1)",
+  "description": "Claim-level verification outcome. If verifier_failed is true, state must be 'insufficient' (never silently 'supported').",
   "type": "object",
   "required": [
     "contract_version",
     "claim_id",
     "state",
     "evidence_ids_valid",
-    "checked_evidence_ids"
+    "checked_evidence_ids",
+    "verifier_model_id",
+    "verification_latency_ms",
+    "verifier_failed"
   ],
   "properties": {
     "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
@@ -19,7 +23,18 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
     },
+    "verifier_model_id": { "type": "string", "minLength": 1 },
+    "verification_latency_ms": { "type": "number", "minimum": 0 },
+    "verifier_failed": { "type": "boolean" },
+    "failure_reason": { "type": ["string", "null"] },
     "rationale": { "type": ["string", "null"] }
+  },
+  "if": {
+    "properties": { "verifier_failed": { "const": true } },
+    "required": ["verifier_failed"]
+  },
+  "then": {
+    "properties": { "state": { "const": "insufficient" } }
   },
   "additionalProperties": false
 }

@@ -1,24 +1,35 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/processing_job.v1.schema.json",
-  "title": "ProcessingJob (v1 Draft)",
+  "title": "ProcessingJob (v1.0.0-rc.1)",
+  "description": "Asynchronous ingestion job. Valid state transitions: pending -> processing -> ready | failed.",
   "type": "object",
   "required": [
     "contract_version",
     "job_id",
     "document_id",
+    "document_version",
     "workspace_id",
     "status",
+    "stage",
     "created_at"
   ],
   "properties": {
     "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
     "job_id": { "type": "string", "minLength": 1 },
     "document_id": { "type": "string", "minLength": 1 },
+    "document_version": { "type": "integer", "minimum": 1 },
     "workspace_id": { "type": "string", "minLength": 1 },
     "status": { "$ref": "common.v1.schema.json#/$defs/DocumentProcessingState" },
-    "error_message": { "type": ["string", "null"] },
+    "stage": { "$ref": "common.v1.schema.json#/$defs/ProcessingStage" },
+    "error": {
+      "oneOf": [
+        { "$ref": "error_response.v1.schema.json" },
+        { "type": "null" }
+      ]
+    },
     "created_at": { "type": "string", "format": "date-time" },
+    "started_at": { "type": ["string", "null"], "format": "date-time" },
     "completed_at": { "type": ["string", "null"], "format": "date-time" }
   },
   "additionalProperties": false

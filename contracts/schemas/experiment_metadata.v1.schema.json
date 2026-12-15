@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/experiment_metadata.v1.schema.json",
+  "title": "ExperimentMetadata (v1.0.0-rc.1)",
+  "description": "Reproducible research experiment metadata and raw unverified claim records (Groups A-D).",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "experiment_id",
+    "experiment_group",
+    "dataset_version",
+    "generator_model_id",
+    "embedding_model_id",
+    "prompt_version",
+    "retrieval_config",
+    "timing_ms"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "experiment_id": { "type": "string", "minLength": 1 },
+    "experiment_group": { "type": "string", "enum": ["A", "B", "C", "D"] },
+    "dataset_version": { "type": "string", "minLength": 1 },
+    "generator_model_id": { "type": "string", "minLength": 1 },
+    "verifier_model_id": { "type": ["string", "null"], "minLength": 1 },
+    "embedding_model_id": { "type": "string", "minLength": 1 },
+    "prompt_version": { "type": "string", "minLength": 1 },
+    "chunking_config_id": { "type": ["string", "null"], "minLength": 1 },
+    "retrieval_config": {
+      "type": "object",
+      "required": ["method", "top_k", "chunk_size", "chunk_overlap"],
+      "properties": {
+        "method": { "$ref": "common.v1.schema.json#/$defs/RetrievalMethod" },
+        "top_k": { "type": "integer", "minimum": 1 },
+        "chunk_size": { "type": "integer", "minimum": 1 },
+        "chunk_overlap": { "type": "integer", "minimum": 0 },
+        "rrf_k": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "timing_ms": {
+      "type": "object",
+      "required": ["retrieval_ms", "generation_ms", "verification_ms", "total_ms"],
+      "properties": {
+        "retrieval_ms": { "type": "number", "minimum": 0 },
+        "generation_ms": { "type": "number", "minimum": 0 },
+        "verification_ms": { "type": "number", "minimum": 0 },
+        "total_ms": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "raw_claims": {
+      "type": "array",
+      "items": { "$ref": "generated_claim.v1.schema.json" }
+    }
+  },
+  "additionalProperties": false
+}

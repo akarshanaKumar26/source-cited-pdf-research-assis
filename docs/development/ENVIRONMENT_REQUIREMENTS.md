@@ -19,7 +19,7 @@ Installed from `backend/requirements.txt` and `requirements-dev.txt` on **Python
 - `pydantic==2.14.4`, `pydantic-core==2.50.5`, `pydantic-settings==2.16.4`
 - `httpx==0.29.0`, `python-multipart==0.0.34`
 - `sqlalchemy==2.1.10`, `alembic==1.20.1`
-- `pytest==9.2.0`, `ruff==0.17.7`
+- `pytest==9.2.0`, `ruff==0.17.7`, `jsonschema==4.26.0` (with `referencing==0.37.0`)
 
 ### Frontend (`frontend/package.json` & `frontend/package-lock.json`)
 Installed and verified with `tsc --noEmit`, `npm run lint`, and `npm run build`:
@@ -36,7 +36,8 @@ Installed and verified with `tsc --noEmit`, `npm run lint`, and `npm run build`:
 | `intelligence/requirements.txt` | `pymupdf>=1.24.0`, `sentence-transformers>=3.0.0`, `faiss-cpu>=1.8.0`, `rank-bm25>=0.2.2` | **Not installed / untested** | **Assumption (untested on this host):** Python 3.12 has mature prebuilt Windows wheels for PyTorch, `sentence-transformers`, `faiss-cpu`, and `pymupdf`. Python 3.14.0 may lack prebuilt Windows wheels for `faiss-cpu` or `torch` until upstream releases catch up. |
 | `research/requirements.txt` | `pandas>=2.2.0`, `numpy>=1.26.0`, `scikit-learn>=1.5.0`, `matplotlib>=3.9.0`, `jupyter>=1.1.0` | **Not installed / untested** | **Assumption (untested on this host):** Mature Python 3.12 wheels exist on Windows; Python 3.14 wheel availability should be verified before Phase 7. |
 
-- **Recommendation:** Target **Python 3.12** for Member 1 (`feature/intelligence`) when ML dependencies are introduced in Phases 2–3, while keeping `pyproject.toml` `requires-python = ">=3.11"` so Phase 0 backend development works cleanly on Python 3.11–3.14.
+- **Target Shared Development Runtime:** Standardize on **Python 3.12** for shared team development (especially Member 1 `feature/intelligence` ML dependencies in Phases 2–3) and **Node.js 24.x** (`v24.15.0` verified on host) / `npm 11.x`.
+- **Host Status:** Python 3.12 is not currently installed on this initialization host (only Python `3.14.0` is installed); installing and verifying Python 3.12 compatibility with `intelligence/requirements.txt` and `research/requirements.txt` remains an environment preparation task rather than a locally verified check. Keep `pyproject.toml` `requires-python = ">=3.11"` so Phase 0 backend and contract tests run on Python 3.11–3.14.
 
 ## 4. Potential Dependency Constraints & Uncertainties
 

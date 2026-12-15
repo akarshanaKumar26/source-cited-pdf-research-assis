@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scpdf.local/contracts/v1/question_request.v1.schema.json",
+  "title": "QuestionRequest (v1.0.0-rc.1)",
+  "description": "User question and processing options submitted to the QA pipeline.",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "query_id",
+    "workspace_id",
+    "privacy_mode",
+    "question_text"
+  ],
+  "properties": {
+    "contract_version": { "$ref": "common.v1.schema.json#/$defs/ContractVersion" },
+    "query_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "privacy_mode": { "$ref": "common.v1.schema.json#/$defs/WorkspacePrivacyMode" },
+    "question_text": { "type": "string", "minLength": 1 },
+    "document_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "processing_options": {
+      "type": "object",
+      "properties": {
+        "top_k": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "retrieval_method": { "$ref": "common.v1.schema.json#/$defs/RetrievalMethod" },
+        "enable_verification": { "type": "boolean" },
+        "allow_abstention": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

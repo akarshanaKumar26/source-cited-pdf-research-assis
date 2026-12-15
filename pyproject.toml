@@ -35,8 +35,9 @@ research = [
   "jupyter>=1.1.0",
 ]
 dev = [
-  "pytest>=8.3.0",
-  "ruff>=0.7.0",
+  "pytest>=8.3.0,<10.0.0",
+  "ruff>=0.7.0,<1.0.0",
+  "jsonschema>=4.23.0,<5.0.0",
 ]
 
 [tool.ruff]
@@ -45,4 +46,4 @@ target-version = "py311"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["backend/tests"]
+testpaths = ["backend/tests", "tests/integration"]

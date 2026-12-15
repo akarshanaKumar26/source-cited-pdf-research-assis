@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/workspace_privacy_mode.v1.schema.json",
-  "title": "WorkspacePrivacyConfig (v1 Draft)",
+  "title": "WorkspacePrivacyConfig (v1.0.0-rc.1)",
+  "description": "Workspace privacy and sync consent contract. Application-level authorization is also required; schema validation alone is insufficient.",
   "type": "object",
   "required": [
     "contract_version",
@@ -16,5 +17,32 @@
     "sync_consent_granted": { "type": "boolean" },
     "sync_consent_timestamp": { "type": ["string", "null"], "format": "date-time" }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "privacy_mode": { "const": "cloud_synced" } },
+        "required": ["privacy_mode"]
+      },
+      "then": {
+        "properties": {
+          "sync_consent_granted": { "const": true },
+          "sync_consent_timestamp": { "type": "string", "format": "date-time" }
+        },
+        "required": ["sync_consent_timestamp"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "sync_consent_granted": { "const": true } },
+        "required": ["sync_consent_granted"]
+      },
+      "then": {
+        "properties": {
+          "sync_consent_timestamp": { "type": "string", "format": "date-time" }
+        },
+        "required": ["sync_consent_timestamp"]
+      }
+    }
+  ],
   "additionalProperties": false
 }

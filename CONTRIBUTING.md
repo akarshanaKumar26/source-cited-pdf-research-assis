@@ -23,7 +23,7 @@ The following areas are shared and protected. Changes require coordination betwe
 
 ## 2. Branching & Git Workflow
 
-- `main`: Protected integration branch. Only complete, tested, and reviewed phase milestones are merged into `main`. No unfinished features may be merged into `main`.
+- `main`: Protected integration branch. Only complete, tested, and supervisor-approved phase milestones are merged into `main`. No unfinished features may be merged into `main`.
 - `feature/intelligence`: Member 1 development branch (created only after Phase 0 `main` foundation is approved).
 - `feature/platform`: Member 2 development branch (created only after Phase 0 `main` foundation is approved).
 - Never force-push to `main` or shared branches.
@@ -62,7 +62,8 @@ Use Conventional Commits:
 
 ## 7. Testing & Research Reproducibility Requirements
 
-- **Code**: Backend tests via `pytest`, frontend type checking via `tsc --noEmit` and build via `npm run build`, linting via `ruff` and ESLint.
+- **Code & Contracts**: Backend and contract integration tests via `pytest`, frontend type checking via `tsc --noEmit` and build via `npm run build`, linting via `ruff` and ESLint.
+- **Architecture Constraints**: Development uses native runtimes (no Docker / Docker Compose). Cloud-mode features target Supabase (Auth, PostgreSQL + `pgvector`, private Storage, RLS) without Docker-based local Supabase stacks.
 - **Research**: All experiment runs (Groups A–D) must log exact model versions, prompt templates, retrieval parameters (`k`, fusion weights), and random seeds so results are reproducible. Never fabricate or cherry-pick results.
 
 ## 8. CODEOWNERS Status

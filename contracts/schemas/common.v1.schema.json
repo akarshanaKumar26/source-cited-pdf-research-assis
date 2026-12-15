@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/common.v1.schema.json",
-  "title": "Common Shared Types (v1 Draft)",
+  "title": "Common Shared Types (v1.0.0-rc.1)",
   "$defs": {
     "ContractVersion": {
       "type": "string",
-      "const": "1.0.0-draft"
+      "const": "1.0.0-rc.1"
     },
     "WorkspacePrivacyMode": {
       "type": "string",
@@ -15,15 +15,49 @@
       "type": "string",
       "enum": ["pending", "processing", "ready", "failed"]
     },
+    "ProcessingStage": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "extracting",
+        "normalizing",
+        "chunking",
+        "embedding",
+        "indexing",
+        "completed",
+        "failed"
+      ]
+    },
     "VerificationState": {
       "type": "string",
       "enum": ["supported", "contradicted", "insufficient"]
     },
+    "AnswerOutcome": {
+      "type": "string",
+      "enum": ["answered", "partially_answered", "abstained"]
+    },
+    "AbstentionReason": {
+      "type": "string",
+      "enum": [
+        "no_relevant_evidence",
+        "insufficient_evidence",
+        "all_claims_unsupported",
+        "contradictory_evidence",
+        "invalid_citations_detected",
+        "verifier_unavailable"
+      ]
+    },
+    "RetrievalMethod": {
+      "type": "string",
+      "enum": ["dense", "sparse", "hybrid_rrf"]
+    },
     "EvidenceReference": {
       "type": "object",
+      "description": "Trusted server-resolved evidence provenance; original_text must never be model-generated.",
       "required": [
         "evidence_id",
         "document_id",
+        "document_version",
         "chunk_id",
         "page_number",
         "original_text"
@@ -31,6 +65,7 @@
       "properties": {
         "evidence_id": { "type": "string", "minLength": 1 },
         "document_id": { "type": "string", "minLength": 1 },
+        "document_version": { "type": "integer", "minimum": 1 },
         "chunk_id": { "type": "string", "minLength": 1 },
         "page_number": { "type": "integer", "minimum": 1 },
         "original_text": { "type": "string", "minLength": 1 }

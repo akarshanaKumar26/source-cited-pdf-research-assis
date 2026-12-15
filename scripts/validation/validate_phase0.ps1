@@ -12,10 +12,10 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
     throw "Python virtual environment '.venv' not found. Run scripts/setup/setup_dev.ps1 first."
 }
 
-Write-Host "=== 2. Backend Lint & Tests ==="
-.\.venv\Scripts\python.exe -m ruff check backend
+Write-Host "=== 2. Backend & Contract Lint & Tests ==="
+.\.venv\Scripts\python.exe -m ruff check backend tests/integration
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-.\.venv\Scripts\python.exe -m pytest backend/tests -v
+.\.venv\Scripts\python.exe -m pytest -v
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "=== 3. Frontend Type Check, Lint & Production Build ==="

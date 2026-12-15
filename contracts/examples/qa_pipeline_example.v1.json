@@ -1,15 +1,17 @@
 {
-  "note": "Synthetic contract shape example only — not real inference output.",
-  "contract_version": "1.0.0-draft",
+  "contract_version": "1.0.0-rc.1",
   "query_id": "qry_example_001",
   "workspace_id": "ws_local_001",
   "privacy_mode": "local_private",
+  "answer_outcome": "answered",
   "abstained": false,
   "abstention_reason": null,
+  "abstention_detail": null,
   "answer_text": "Embeddings initially execute on CPU [1].",
-  "claims": [
+  "raw_claims_count": 1,
+  "retained_claims": [
     {
-      "contract_version": "1.0.0-draft",
+      "contract_version": "1.0.0-rc.1",
       "claim_id": "clm_001",
       "claim_text": "Embeddings initially execute on CPU.",
       "cited_evidence_ids": ["ev_001"]
@@ -17,26 +19,43 @@
   ],
   "verifications": [
     {
-      "contract_version": "1.0.0-draft",
+      "contract_version": "1.0.0-rc.1",
       "claim_id": "clm_001",
       "state": "supported",
       "evidence_ids_valid": true,
       "checked_evidence_ids": ["ev_001"],
+      "verifier_model_id": "qwen3:4b",
+      "verification_latency_ms": 120.5,
+      "verifier_failed": false,
+      "failure_reason": null,
       "rationale": "Exact match in retrieved evidence ev_001."
     }
   ],
   "citations": [
     {
-      "contract_version": "1.0.0-draft",
+      "contract_version": "1.0.0-rc.1",
       "citation_index": 1,
       "claim_id": "clm_001",
       "evidence": {
         "evidence_id": "ev_001",
         "document_id": "doc_example_001",
-        "chunk_id": "chk_doc_example_001_p2_0",
+        "document_version": 1,
+        "chunk_id": "chk_doc_example_001_v1_p2_0",
         "page_number": 2,
         "original_text": "Embeddings should initially run on CPU."
       }
     }
-  ]
+  ],
+  "model_metadata": {
+    "generator_model_id": "qwen3:4b",
+    "verifier_model_id": "qwen3:4b",
+    "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2",
+    "prompt_version": "qa_v1"
+  },
+  "latency_ms": {
+    "retrieval_ms": 18.2,
+    "generation_ms": 410.0,
+    "verification_ms": 120.5,
+    "total_ms": 548.7
+  }
 }
