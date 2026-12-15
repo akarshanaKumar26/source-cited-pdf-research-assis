@@ -12,5 +12,5 @@ Only **Phase 0** is authorized for execution at this time. Subsequent phases req
 | **Phase 5** | Claim verification and abstention | Separate claim-level verification pass (`supported`, `contradicted`, `insufficient`), deterministic evidence ID validation, controlled abstention logic. | Pending approval |
 | **Phase 6** | Integrated local MVP | End-to-end local-private workflow connecting frontend, backend, local runtime, and intelligence pipeline. | Pending approval |
 | **Phase 7** | Research evaluation | Annotated evaluation dataset, experiment Groups A–D, metrics computation (Recall@k, citation support, unsupported-claim rate, abstention P/R, latency). | Pending approval |
-| **Phase 8** | Cloud deployment and synchronization | Authenticated `cloud_synced` workspaces, PostgreSQL + pgvector, Cloudflare R2 storage, Celery/Redis workers, explicit sync consent, Render deployment. | Pending approval |
+| **Phase 8** | Cloud deployment and synchronization | Authenticated `cloud_synced` workspaces via Supabase (Auth, managed PostgreSQL + `pgvector`, private Storage, RLS), explicit sync consent, Render deployment. | Pending approval |
 | **Phase 9** | Production hardening and release validation | Security audit, PyMuPDF licensing resolution, load/E2E testing, documentation freeze, release readiness. | Pending approval |

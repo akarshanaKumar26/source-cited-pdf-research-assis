@@ -6,7 +6,7 @@
 
 Source-Cited PDF Research Assistant is a two-member, research-oriented, production-capable software project with two equal objectives:
 
-1. **Product Objective:** Build a functional, responsive, privacy-respecting PDF research assistant supporting both local-private and cloud-synced workspaces.
+1. **Product Objective:** Build a functional, responsive, privacy-respecting PDF research assistant supporting both offline `local_private` workspaces (SQLite + FAISS + Ollama) and `cloud_synced` workspaces (Supabase Auth, managed PostgreSQL + `pgvector`, private Storage).
 2. **Research Objective:** Experimentally evaluate whether claim-level evidence verification and selective answering (controlled abstention) reduce unsupported claims while preserving useful answer coverage.
 
 This is not a generic PDF chatbot. Its core technical and research contribution is **claim-level evidence verification, deterministic source traceability, citation integrity, and controlled abstention**.

@@ -7,7 +7,7 @@ Build a functional, responsive, production-capable **Source-Cited PDF Research A
 The product is architected to support two workspace privacy modes using shared intelligence interfaces:
 
 - **Local-Private Mode:** PDFs remain on the user's device; extraction, chunking, CPU embeddings, FAISS vector search, SQLite metadata, and local Ollama inference/verification execute locally with zero document content transmitted to cloud services.
-- **Cloud-Synced Mode (Planned Phase 8):** Authenticated workspaces with PostgreSQL + pgvector, private object storage (Cloudflare R2), cloud document processing, configurable inference providers, and explicit synchronization consent.
+- **Cloud-Synced Mode (Planned Phase 8):** Authenticated workspaces powered by **Supabase** (cloud authentication, managed PostgreSQL with `pgvector`, private PDF object storage, workspace/document/conversation persistence, and row-level security), cloud document processing, configurable inference providers, and explicit synchronization consent.
 
 ## 2. Research Objective
 

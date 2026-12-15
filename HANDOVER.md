@@ -2,15 +2,15 @@
 
 ## 1. Current Repository State
 
-- **Active Phase:** Phase 0 — Shared Repository Foundation (**Complete**, Docker-free architecture amendment applied)
+- **Active Phase:** Phase 0 — Shared Repository Foundation (**Complete**, Docker-free & Supabase cloud platform amendments applied)
 - **Branch:** `main`
 - **Remote:** `origin` -> `https://github.com/akarshanaKumar26/source-cited-pdf-research-assis.git`
 
 ## 2. Completed Work (Phase 0)
 
 1. **Repository Structure & Hygiene:** Created monorepo directories (`frontend/`, `backend/`, `intelligence/`, `local_runtime/`, `worker/`, `contracts/`, `research/`, `infrastructure/`, `tests/`, `docs/`, `scripts/`, `.github/`), `.gitignore`, `.gitattributes`, `.editorconfig`, and `.env.example`.
-2. **Governance & Architecture Documentation:** Created `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `PROJECT_SCOPE.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `ROADMAP.md`, `SECURITY.md`, `research/README.md`, `docs/decisions/ADR-001-docker-free-development-and-deployment.md`, `.github/CODEOWNERS` (pending GitHub usernames), and `.github/pull_request_template.md`.
-3. **Docker-Free Architecture Amendment (ADR-001):** Permanently excluded Docker and Docker Compose; removed `docker-compose.yml` and `infrastructure/docker/`. Adopted native local development (`.venv`, Node.js/npm, native PostgreSQL + `pgvector`, SQLite + FAISS, native Ollama, PowerShell scripts) and native/managed production deployment (Render native Python & Static Site, managed PostgreSQL + `pgvector`, Cloudflare R2, managed Redis-compatible service, native Python worker).
+2. **Governance & Architecture Documentation:** Created `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `PROJECT_SCOPE.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `ROADMAP.md`, `SECURITY.md`, `research/README.md`, `docs/decisions/ADR-001-docker-free-development-and-deployment.md`, `docs/decisions/ADR-002-supabase-managed-cloud-platform.md`, `docs/architecture/SHARED_CONTRACT_REVIEW.md`, `docs/development/ENVIRONMENT_REQUIREMENTS.md`, `.github/CODEOWNERS` (pending GitHub usernames), and `.github/pull_request_template.md`.
+3. **Cloud & Runtime Architecture Amendments (ADR-001 & ADR-002):** Permanently excluded Docker/Docker Compose and adopted native local development (`.venv`, Node.js/npm, SQLite + FAISS, native Ollama, PowerShell scripts). Selected **Supabase** (Auth, managed PostgreSQL + `pgvector`, private Storage, RLS) as the planned cloud platform for `cloud_synced` workspaces (replacing initial Cloudflare R2 + standalone PostgreSQL), with Render for application hosting.
 4. **Draft Shared Contracts (`1.0.0-draft`):** Created JSON Schemas in `contracts/schemas/` and synthetic example in `contracts/examples/qa_pipeline_example.v1.json`.
 5. **Minimal FastAPI Backend:** Implemented `GET /health` and `GET /api/v1/status`, environment config (`pydantic-settings`), structured JSON logging, CORS middleware, exception handler, and automated tests in `backend/tests/test_health.py`.
 6. **Minimal Next.js Frontend:** Initialized Next.js 15.5.29 (App Router, TypeScript, Tailwind CSS v4) with a responsive development status page (`frontend/src/app/page.tsx`) checking live `/health` and `/api/v1/status`.

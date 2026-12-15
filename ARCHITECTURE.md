@@ -29,8 +29,8 @@ The repository is structured as a modular monorepo separating presentation, appl
   - `citations/` & `abstention/`: Deterministic `evidence_id` validation and selective answering logic.
 
 ### Data Layer (`backend/app/database/`, `backend/app/storage/`, `infrastructure/database/`)
-- **Local-Private:** SQLite metadata + local filesystem PDFs + local FAISS index files.
-- **Cloud-Synced (Planned):** PostgreSQL + `pgvector` + Cloudflare R2 object storage.
+- **Local-Private:** SQLite metadata + local filesystem PDFs + local FAISS index files. Local-private documents, extracted text, embeddings, prompts, answers, and conversations must never be transmitted through a hosted backend or Supabase.
+- **Cloud-Synced (Planned Phase 8):** **Supabase** (managed PostgreSQL + `pgvector`, Supabase Auth, and private Supabase Storage buckets with Row-Level Security). Cloudflare R2 remains a documented future alternative, not an active MVP dependency.
 
 ### Local & Cloud Runtimes (`local_runtime/`, `worker/`)
 - **Local Runtime (`local_runtime/`):** Companion local service/storage configuration ensuring offline-capable operation with zero cloud leakage.
@@ -60,8 +60,8 @@ The repository is structured as a modular monorepo separating presentation, appl
 
 ## 5. Deployment & Runtime Configurations (Docker-Free)
 
-- **Local Development:** Native Node.js/npm (Next.js), Python `.venv` + Uvicorn (FastAPI), native PostgreSQL + `pgvector` (when needed), SQLite + FAISS (local-private), native Ollama, local filesystem storage, and PowerShell setup/validation scripts.
-- **Production Deployment (Planned):** Render native Python runtime (FastAPI), Render Static Site (frontend where compatible), managed PostgreSQL with `pgvector`, Cloudflare R2, managed Redis-compatible service (when required), native Python background worker runtime, configurable cloud AI inference provider, and GitHub Actions CI.
+- **Local Development:** Native Node.js/npm (Next.js), Python `.venv` + Uvicorn (FastAPI), SQLite + FAISS + local filesystem + native Ollama (`local_private`). Native PostgreSQL installation is **not** a mandatory development prerequisite; hosted Supabase development projects will be used when cloud integration begins (no Docker-based Supabase local workflow).
+- **Production Deployment (Planned):** Render native Python runtime (FastAPI), Render Static Site (frontend where compatible), **Supabase** (Auth, managed PostgreSQL + `pgvector`, private object storage), configurable cloud AI inference provider, and GitHub Actions CI. Redis/Celery remain deferred pending background worker review.
 
 ## 6. Integration Contracts
 

@@ -32,17 +32,7 @@ finally {
     Pop-Location
 }
 
-Write-Host "=== 4. Optional Native PostgreSQL Check ==="
-$pgReady = Get-Command pg_isready -ErrorAction SilentlyContinue
-if ($pgReady) {
-    Write-Host "pg_isready found; checking local PostgreSQL availability..."
-    pg_isready -h 127.0.0.1 -p 5432
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "PostgreSQL is not accepting connections on 127.0.0.1:5432 (deferred for Phase 0)."
-    }
-}
-else {
-    Write-Host "PostgreSQL client tools not installed; database connectivity check deferred (not required for Phase 0)."
-}
+Write-Host "=== 4. Cloud Database Check ==="
+Write-Host "Native PostgreSQL is not a mandatory development prerequisite; hosted Supabase validation is deferred until Phase 8 cloud integration."
 
 Write-Host "=== Phase 0 Native Validation Passed ==="
