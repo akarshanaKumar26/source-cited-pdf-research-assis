@@ -21,18 +21,19 @@
 | **Chunking** | Custom Python page-aware chunker + embedding-compatible tokenizer | Deterministic page-preserving chunks | Planned (Phase 2) | — |
 | **Embeddings** | Sentence Transformers (`all-MiniLM-L6-v2`) | CPU-first dense vector embeddings | Planned (Phase 3) | Initial selected model |
 | **Local Vector DB** | FAISS | Local-private vector search | Planned (Phase 3) | — |
-| **Cloud Vector DB** | PostgreSQL + `pgvector` | Cloud-synced metadata & vector search | Compose template ready (Docker not installed on host) | — |
+| **Cloud Vector DB** | PostgreSQL + `pgvector` | Cloud-synced metadata & vector search | Planned (native installation / managed cloud) | Native Windows `pgvector` compatibility must be verified before DB implementation |
 | **Sparse Retrieval** | `rank_bm25` + Reciprocal Rank Fusion (RRF) | Sparse & hybrid retrieval experiments | Planned (Phase 3 / Research) | — |
 | **Local LLM Runtime** | Ollama | Local inference & verification | Planned (Phase 4; not installed on host) | Configurable provider interface |
 | **LLM Candidates** | `qwen3:4b` (primary), `qwen3:1.7b` (fallback) | Answer generation & claim verification | **Experimental candidates** (not downloaded) | Must benchmark memory & latency on 4 GB VRAM / CPU |
 | **Local Storage** | SQLite + local filesystem | Local-private metadata & PDF storage | Planned (Phase 2) | — |
 | **Cloud Storage** | Cloudflare R2 | Private object storage for `cloud_synced` | Planned (Phase 8) | — |
-| **Queue / Worker** | Redis-compatible queue + Celery | Asynchronous ingestion & indexing | Compose profile ready (optional) | — |
+| **Queue / Worker** | Redis-compatible queue + Celery | Asynchronous ingestion & indexing | Planned (Phase 8) | Subject to Windows compatibility review; do not assume Celery officially supports native Windows |
 | **Research** | Pandas, NumPy, Jupyter, scikit-learn, Matplotlib | Experiment tracking, metrics, analysis | Planned (Phase 7) | CSV/JSON artifacts |
-| **Engineering / QA** | Git, GitHub, Docker Compose, pytest, Playwright, Ruff, `tsc`, GitHub Actions | VCS, testing, linting, CI/CD | pytest, `tsc`, Next.js build verified | Render planned for initial cloud hosting |
+| **Engineering / QA** | Git, GitHub, PowerShell scripts, pytest, Playwright, Ruff, `tsc`, GitHub Actions | VCS, native setup/validation, testing, linting, CI/CD | pytest, `tsc`, ESLint, Next.js build verified | Render native Python & Static Site planned for cloud hosting |
 
 ## 3. Explicitly Prohibited / Excluded
 
+- **No** Docker, Docker Compose, or alternative containerization platforms (permanently excluded per [ADR-001](docs/decisions/ADR-001-docker-free-development-and-deployment.md)).
 - **No** LangChain or LlamaIndex.
 - **No** Kubernetes or unnecessary microservices.
 - **No** additional databases outside SQLite (local) and PostgreSQL + pgvector (cloud).

@@ -9,7 +9,7 @@ This file defines mandatory rules for all AI coding agents operating in this rep
 3. **Fetch and inspect remote changes**: Fetch and inspect remote changes before integrating or merging branches.
 4. **Preserve existing uncommitted work**: Never discard, overwrite, or reset existing uncommitted user or teammate work without explicit authorization.
 5. **Respect ownership boundaries**: Work only within the assigned ownership directories (`intelligence/` and `research/` for Member 1 on `feature/intelligence`; `frontend/`, `backend/`, `local_runtime/`, `worker/`, and `infrastructure/` for Member 2 on `feature/platform`). Do not modify another member's owned directories without explicit authorization.
-6. **Do not change shared contracts unilaterally**: Changes to `contracts/`, `tests/integration/`, `tests/end_to_end/`, root architecture docs, `docker-compose.yml`, shared dependency manifests, CI workflows, or shared setup scripts require coordination and explicit approval.
+6. **Do not change shared contracts unilaterally**: Changes to `contracts/`, `tests/integration/`, `tests/end_to_end/`, root architecture docs, shared dependency manifests, CI workflows, or shared setup scripts require coordination and explicit approval.
 7. **Do not introduce new dependencies without justification**: Never add new libraries, frameworks (e.g., LangChain, LlamaIndex), databases, or microservices without documented justification and approval.
 8. **Never fabricate results**: Do not fabricate implementation results, test outputs, benchmarks, citations, or research findings.
 9. **Be truthful about completion**: Do not mark an unimplemented feature as complete.

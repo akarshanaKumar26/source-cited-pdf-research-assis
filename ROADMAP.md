@@ -4,7 +4,7 @@ Only **Phase 0** is authorized for execution at this time. Subsequent phases req
 
 | Phase | Name | Scope Summary | Status |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | Repository foundation | Monorepo structure, governance/architecture docs, draft v1 contracts, minimal FastAPI & Next.js skeletons, Docker Compose template, validation & initial commit. | **Active (Current)** |
+| **Phase 0** | Repository foundation | Monorepo structure, governance/architecture docs, draft v1 contracts, minimal FastAPI & Next.js skeletons, native setup/validation scripts, validation & initial commit. | **Active (Current)** |
 | **Phase 1** | Independent module foundations and shared contracts | Finalize v1 contracts, Python package configs, DB schema foundations, CI workflows, independent Member 1 & Member 2 module skeletons. | Pending approval |
 | **Phase 2** | PDF ingestion and document workspace | Workspace CRUD, PDF upload/validation, PyMuPDF page extraction, normalization, page-aware chunking, SQLite/local storage, PDF.js viewer. | Pending approval |
 | **Phase 3** | Embeddings and retrieval | CPU `all-MiniLM-L6-v2` embeddings, FAISS local index, `rank_bm25` sparse retrieval, Reciprocal Rank Fusion (RRF). | Pending approval |

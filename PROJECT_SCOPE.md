@@ -46,6 +46,6 @@ Experimentally evaluate whether **claim-level evidence verification** and **sele
 - Advanced multi-column/complex table extraction.
 - Optical Character Recognition (Tesseract OCR — deferred).
 - Enterprise administration / multi-tenant SSO.
-- Kubernetes orchestration.
+- Docker, Docker Compose, and Kubernetes orchestration (permanently excluded; native runtimes and managed cloud services are used instead).
 - Unnecessary microservices or external LLM orchestration frameworks (no LangChain, no LlamaIndex).
 - Sentry, OpenTelemetry, and advanced observability (deferred).

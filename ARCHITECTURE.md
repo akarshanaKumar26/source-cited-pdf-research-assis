@@ -58,6 +58,11 @@ The repository is structured as a modular monorepo separating presentation, appl
 - Cloud synchronization requires explicit user consent and is scoped strictly to `cloud_synced` workspaces.
 - Extracted PDF text is treated as **untrusted data** to mitigate prompt-injection attacks.
 
-## 5. Integration Contracts
+## 5. Deployment & Runtime Configurations (Docker-Free)
+
+- **Local Development:** Native Node.js/npm (Next.js), Python `.venv` + Uvicorn (FastAPI), native PostgreSQL + `pgvector` (when needed), SQLite + FAISS (local-private), native Ollama, local filesystem storage, and PowerShell setup/validation scripts.
+- **Production Deployment (Planned):** Render native Python runtime (FastAPI), Render Static Site (frontend where compatible), managed PostgreSQL with `pgvector`, Cloudflare R2, managed Redis-compatible service (when required), native Python background worker runtime, configurable cloud AI inference provider, and GitHub Actions CI.
+
+## 6. Integration Contracts
 
 All cross-module data structures are defined in `contracts/schemas/` and documented in `contracts/README.md`.

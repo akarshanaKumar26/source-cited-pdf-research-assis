@@ -14,7 +14,7 @@ This is not a generic PDF chatbot. Its core technical and research contribution 
 ## Current Status
 
 - **Current Phase:** Phase 0 — Shared Repository Foundation
-- **Implemented:** Repository structure, governance & architecture docs, draft v1 shared contracts, minimal FastAPI backend (`/health`, `/api/v1/status`), minimal Next.js frontend status page, Docker Compose template.
+- **Implemented:** Repository structure, governance & architecture docs, draft v1 shared contracts, minimal FastAPI backend (`/health`, `/api/v1/status`), minimal Next.js frontend status page, native PowerShell setup/validation scripts.
 - **Not Yet Implemented:** Authentication, PDF ingestion, chunking, embeddings, retrieval, LLM generation, claim verification, abstention, background workers, cloud sync.
 
 ## Repository Layout
@@ -26,7 +26,7 @@ This is not a generic PDF chatbot. Its core technical and research contribution 
 - `worker/` — Background job processing (Celery/Redis planned)
 - `contracts/` — Versioned shared interface schemas and examples
 - `research/` — Datasets, annotations, baselines, experiments, evaluation, notebooks
-- `infrastructure/` — Docker, database migrations, deployment configs
+- `infrastructure/` — Database migrations and native/managed deployment configs
 - `tests/` — Integration, end-to-end, and shared test fixtures
 - `docs/` — Extended architecture, API, decision, development, and deployment docs
 - `scripts/` — Setup, development, and validation scripts

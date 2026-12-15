@@ -18,7 +18,6 @@ The following areas are shared and protected. Changes require coordination betwe
 - `tests/end_to_end/`
 - Root architecture documentation (`PROJECT_SCOPE.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`)
 - Shared dependency configuration
-- `docker-compose.yml`
 - `.github/` CI configuration
 - `scripts/setup/` and shared validation scripts
 

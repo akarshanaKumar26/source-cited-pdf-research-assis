@@ -6,7 +6,7 @@ This document distinguishes between **implemented controls (Phase 0)** and **pla
 
 - **Repository Secret & Data Hygiene:** `.gitignore` excludes `.env`, secret keys, local SQLite/DB files, uploaded PDFs, model weights, embedding caches, FAISS indexes, and large experiment outputs.
 - **Template Configuration Only:** `.env.example` contains placeholder development values only; no real credentials are committed.
-- **Local-Only Default Exposure:** `docker-compose.yml` binds development database/Redis ports to `127.0.0.1` only.
+- **Local-Only Default Exposure:** `.env.example` configures development backend, PostgreSQL, and Redis hosts to bind to `127.0.0.1` only.
 - **Strict CORS Allowlist:** Backend CORS origins are configured via environment settings rather than wildcard credentials.
 
 ## 2. Planned Security & Privacy Controls (Phases 1–9)
