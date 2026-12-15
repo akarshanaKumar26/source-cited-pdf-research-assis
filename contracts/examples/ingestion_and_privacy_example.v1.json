@@ -1,6 +1,6 @@
 {
   "document_metadata": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "document_id": "doc_example_001",
     "document_version": 1,
     "workspace_id": "ws_local_001",
@@ -17,7 +17,7 @@
     "updated_at": "2026-12-15T06:01:00Z"
   },
   "page_extraction": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "document_id": "doc_example_001",
     "document_version": 1,
     "page_number": 2,
@@ -30,7 +30,7 @@
     "char_count": 39
   },
   "text_chunk": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "chunk_id": "chk_doc_example_001_v1_p2_0",
     "document_id": "doc_example_001",
     "document_version": 1,
@@ -44,7 +44,7 @@
     "char_end": 39
   },
   "retrieved_evidence": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "query_id": "qry_example_001",
     "retrieval_config_id": "dense_top5_v1",
     "evidence": {
@@ -61,7 +61,7 @@
     "rank": 1
   },
   "question_request": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "query_id": "qry_example_001",
     "workspace_id": "ws_local_001",
     "privacy_mode": "local_private",
@@ -69,13 +69,11 @@
     "document_ids": ["doc_example_001"],
     "processing_options": {
       "top_k": 5,
-      "retrieval_method": "dense",
-      "enable_verification": true,
-      "allow_abstention": true
+      "retrieval_method": "dense"
     }
   },
   "processing_job": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "job_id": "job_example_001",
     "document_id": "doc_example_001",
     "document_version": 1,
@@ -88,21 +86,21 @@
     "completed_at": "2026-12-15T06:01:00Z"
   },
   "workspace_privacy_mode": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "workspace_id": "ws_cloud_001",
     "privacy_mode": "cloud_synced",
     "sync_consent_granted": true,
     "sync_consent_timestamp": "2026-12-15T05:55:00Z"
   },
   "error_response": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "error_code": "DOCUMENT_NOT_FOUND",
     "message": "The requested document was not found in this workspace.",
     "request_id": "req_001",
     "retryable": false
   },
   "experiment_metadata": {
-    "contract_version": "1.0.0-rc.1",
+    "contract_version": "1.0.0",
     "experiment_id": "exp_group_c_001",
     "experiment_group": "C",
     "dataset_version": "synthetic_v1",
@@ -126,11 +124,15 @@
     },
     "raw_claims": [
       {
-        "contract_version": "1.0.0-rc.1",
+        "contract_version": "1.0.0",
         "claim_id": "clm_001",
         "claim_text": "Embeddings initially execute on CPU.",
         "cited_evidence_ids": ["ev_001"]
       }
-    ]
+    ],
+    "experiment_options": {
+      "enable_verification": true,
+      "allow_abstention": true
+    }
   }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/generated_claim.v1.schema.json",
-  "title": "GeneratedClaim (v1.0.0-rc.1)",
+  "title": "GeneratedClaim (v1.0.0)",
   "description": "Atomic generated claim. Empty or invalid cited_evidence_ids may appear in raw experimental outputs but must not be retained in verified user-facing answers.",
   "type": "object",
   "required": [

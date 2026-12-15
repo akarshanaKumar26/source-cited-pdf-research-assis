@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/experiment_metadata.v1.schema.json",
-  "title": "ExperimentMetadata (v1.0.0-rc.1)",
+  "title": "ExperimentMetadata (v1.0.0)",
   "description": "Reproducible research experiment metadata and raw unverified claim records (Groups A-D).",
   "type": "object",
   "required": [
@@ -51,6 +51,15 @@
     "raw_claims": {
       "type": "array",
       "items": { "$ref": "generated_claim.v1.schema.json" }
+    },
+    "experiment_options": {
+      "type": "object",
+      "description": "Research-only execution toggles for controlled experiment groups A-D; never exposed on user-facing QuestionRequest.",
+      "properties": {
+        "enable_verification": { "type": "boolean" },
+        "allow_abstention": { "type": "boolean" }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

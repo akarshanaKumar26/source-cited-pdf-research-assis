@@ -167,7 +167,7 @@ def test_negative_inconsistent_abstention_state() -> None:
 def test_negative_missing_cloud_sync_consent() -> None:
     """Reject cloud_synced workspace without sync_consent_granted=true and timestamp."""
     no_consent = {
-        "contract_version": "1.0.0-rc.1",
+        "contract_version": "1.0.0",
         "workspace_id": "ws_cloud_002",
         "privacy_mode": "cloud_synced",
         "sync_consent_granted": False,
@@ -190,3 +190,29 @@ def test_negative_unsupported_claim_retained_and_verifier_failure() -> None:
     bad_verifier["state"] = "supported"
     with pytest.raises(ValidationError):
         _validate_schema("verification_result.v1.schema.json", bad_verifier)
+
+
+def test_negative_user_question_request_cannot_bypass_verification_or_abstention() -> None:
+    """Reject client-supplied enable_verification or allow_abstention overrides on QuestionRequest."""
+    bundle = json.loads(
+        (EXAMPLES_DIR / "ingestion_and_privacy_example.v1.json").read_text(encoding="utf-8")
+    )
+    for forbidden_flag in ("enable_verification", "allow_abstention"):
+        bad_req = copy.deepcopy(bundle["question_request"])
+        bad_req["processing_options"][forbidden_flag] = False
+        with pytest.raises(ValidationError):
+            _validate_schema("question_request.v1.schema.json", bad_req)
+
+
+def test_negative_contradicted_claim_or_unverified_citation_rejected() -> None:
+    """Reject contradicted claims and citations pointing to unverified evidence."""
+    qa = json.loads((EXAMPLES_DIR / "qa_pipeline_example.v1.json").read_text(encoding="utf-8"))
+    contradicted = copy.deepcopy(qa)
+    contradicted["verifications"][0]["state"] = "contradicted"
+    with pytest.raises(ValueError, match="not verified as supported"):
+        _validate_answer_runtime(contradicted, authorized_evidence_ids={"ev_001"})
+
+    invalid_ev = copy.deepcopy(qa)
+    invalid_ev["verifications"][0]["evidence_ids_valid"] = False
+    with pytest.raises(ValueError, match="not verified as supported"):
+        _validate_answer_runtime(invalid_ev, authorized_evidence_ids={"ev_001"})

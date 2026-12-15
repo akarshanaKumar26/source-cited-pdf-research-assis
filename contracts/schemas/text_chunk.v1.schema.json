@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/text_chunk.v1.schema.json",
-  "title": "TextChunk (v1.0.0-rc.1)",
+  "title": "TextChunk (v1.0.0)",
   "description": "Page-aware text chunk with offsets relative to normalized page text; runtime validation enforces char_end >= char_start.",
   "type": "object",
   "required": [

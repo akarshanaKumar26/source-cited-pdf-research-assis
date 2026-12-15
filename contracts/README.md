@@ -1,6 +1,6 @@
-# Shared Interface Contracts (`1.0.0-rc.1`)
+# Shared Interface Contracts (`1.0.0`)
 
-> **Status:** `1.0.0-rc.1` (Release Candidate) — Pending final validation and supervising architect acceptance before promotion to `1.0.0`.
+> **Status:** `1.0.0` (Approved Integration Baseline) — Future contract changes require joint approval from both members and supervising architect sign-off, with appropriate semantic versioning.
 
 ## 1. Core Invariants & Rules
 
@@ -37,4 +37,6 @@
 ## 3. JSON Schema vs. Runtime Validation Split
 
 - **JSON Schema (`Draft 2020-12`):** Field presence, primitive types, regex patterns (`sha256`, `error_code`), enum membership, `minimum`/`minLength`, `additionalProperties: false`, `verifier_failed -> state == "insufficient"`, and `cloud_synced -> sync_consent_granted & sync_consent_timestamp`.
-- **Runtime / Application Validation:** Cross-field `char_end >= char_start`, `abstained == (answer_outcome == "abstained")`, verified-answer citation integrity (`retained_claims` must all have `state == "supported"` and `evidence_ids_valid == true`), duplicate ID checks across arrays, valid `ProcessingJob` state transitions (`pending -> processing -> ready | failed`), and workspace authorization checks.
+- **Runtime / Application Validation (Mandatory in Phase 1):** Cross-field `char_end >= char_start`, `abstained == (answer_outcome == "abstained")`, verified-answer citation integrity (`retained_claims` must all have `state == "supported"` and `evidence_ids_valid == true`), duplicate ID checks across arrays, valid `ProcessingJob` state transitions (`pending -> processing -> ready | failed`), and workspace authorization checks.
+  - **Note:** During Phase 0, these runtime invariants are exercised only by test helpers in `tests/integration/test_contracts.py`. Those test-only assertions are **not** implemented production security controls; reusable runtime validators must be implemented in Phase 1.
+- **Verification & Abstention Safeguards:** User-facing `QuestionRequest` does not accept `enable_verification` or `allow_abstention` overrides. Research-only toggles belong exclusively in `ExperimentMetadata.experiment_options` for controlled experiment execution.

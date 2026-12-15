@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.0.0-rc.1",
+  "contract_version": "1.0.0",
   "query_id": "qry_example_001",
   "workspace_id": "ws_local_001",
   "privacy_mode": "local_private",
@@ -11,7 +11,7 @@
   "raw_claims_count": 1,
   "retained_claims": [
     {
-      "contract_version": "1.0.0-rc.1",
+      "contract_version": "1.0.0",
       "claim_id": "clm_001",
       "claim_text": "Embeddings initially execute on CPU.",
       "cited_evidence_ids": ["ev_001"]
@@ -19,7 +19,7 @@
   ],
   "verifications": [
     {
-      "contract_version": "1.0.0-rc.1",
+      "contract_version": "1.0.0",
       "claim_id": "clm_001",
       "state": "supported",
       "evidence_ids_valid": true,
@@ -33,7 +33,7 @@
   ],
   "citations": [
     {
-      "contract_version": "1.0.0-rc.1",
+      "contract_version": "1.0.0",
       "citation_index": 1,
       "claim_id": "clm_001",
       "evidence": {

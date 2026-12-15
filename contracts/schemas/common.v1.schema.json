@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/common.v1.schema.json",
-  "title": "Common Shared Types (v1.0.0-rc.1)",
+  "title": "Common Shared Types (v1.0.0)",
   "$defs": {
     "ContractVersion": {
       "type": "string",
-      "const": "1.0.0-rc.1"
+      "const": "1.0.0"
     },
     "WorkspacePrivacyMode": {
       "type": "string",

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/processing_job.v1.schema.json",
-  "title": "ProcessingJob (v1.0.0-rc.1)",
+  "title": "ProcessingJob (v1.0.0)",
   "description": "Asynchronous ingestion job. Valid state transitions: pending -> processing -> ready | failed.",
   "type": "object",
   "required": [

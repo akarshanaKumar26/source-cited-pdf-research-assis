@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://scpdf.local/contracts/v1/question_request.v1.schema.json",
-  "title": "QuestionRequest (v1.0.0-rc.1)",
-  "description": "User question and processing options submitted to the QA pipeline.",
+  "title": "QuestionRequest (v1.0.0)",
+  "description": "User-facing question request. Client-supplied options cannot bypass claim verification or controlled abstention; research-only toggles belong exclusively in ExperimentMetadata.",
   "type": "object",
   "required": [
     "contract_version",
@@ -25,9 +25,7 @@
       "type": "object",
       "properties": {
         "top_k": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "retrieval_method": { "$ref": "common.v1.schema.json#/$defs/RetrievalMethod" },
-        "enable_verification": { "type": "boolean" },
-        "allow_abstention": { "type": "boolean" }
+        "retrieval_method": { "$ref": "common.v1.schema.json#/$defs/RetrievalMethod" }
       },
       "additionalProperties": false
     }

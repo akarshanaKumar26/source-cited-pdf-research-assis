@@ -1,5 +1,12 @@
 # Contract Changelog
 
+## `1.0.0` (2026-12-15) — Approved Integration Baseline
+
+### Promoted & Safeguarded
+- Promoted `ContractVersion` from `1.0.0-rc.1` to `1.0.0` across all 14 schemas and synthetic examples.
+- **Verification & Abstention Safeguard:** Removed `enable_verification` and `allow_abstention` from user-facing `QuestionRequest.processing_options` so client requests cannot bypass verification or controlled abstention; moved research-only toggles to `ExperimentMetadata.experiment_options`.
+- Documented that runtime invariants are mandatory reusable application functionality to be implemented in Phase 1 (test-only assertions in `tests/integration/test_contracts.py` are not production controls).
+
 ## `1.0.0-rc.1` (2026-12-15) — Release Candidate
 
 ### Added
