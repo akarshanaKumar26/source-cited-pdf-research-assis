@@ -1,0 +1,14 @@
+{
+  "synthetic_notice": "SYNTHETIC TEST FIXTURES ONLY — NOT REAL AI INFERENCE OUTPUTS",
+  "contract_version": "1.0.0",
+  "scenarios": [
+    "successful_ingestion",
+    "supported_claim",
+    "insufficient_evidence",
+    "contradicted_claim",
+    "partial_answer",
+    "full_abstention",
+    "invalid_evidence_reference",
+    "provider_failure"
+  ]
+}
