@@ -1,0 +1,3 @@
+# Lightweight Phase 1 dependencies for the intelligence package
+# Full ML/PDF stack remains in intelligence/requirements.txt for Phases 2-3.
+pydantic>=2.9.0,<3.0.0
