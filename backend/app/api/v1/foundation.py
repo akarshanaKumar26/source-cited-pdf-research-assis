@@ -120,6 +120,7 @@ async def validate_question_request(
 @router.post(
     "/questions/preview",
     response_model=AnswerResponse,
+    response_model_exclude_none=True,
     summary="Execute question preview through configured intelligence adapter",
 )
 async def preview_question(

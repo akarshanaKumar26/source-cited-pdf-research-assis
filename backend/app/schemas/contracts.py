@@ -39,6 +39,10 @@ class ContractModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    def to_contract_dict(self) -> dict:
+        """Serialize to JSON-compatible dict omitting None optional fields."""
+        return self.model_dump(mode="json", exclude_none=True)
+
 
 class EvidenceReference(ContractModel):
     """Trusted server-resolved evidence provenance."""
