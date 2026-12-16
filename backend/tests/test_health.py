@@ -1,4 +1,4 @@
-"""Automated tests for Phase 0 backend health and status endpoints."""
+"""Automated tests for backend health and Phase 1 status endpoints."""
 
 from fastapi.testclient import TestClient
 
@@ -17,14 +17,16 @@ def test_health_endpoint_returns_ok() -> None:
     assert "version" in data
 
 
-def test_status_endpoint_reports_phase_zero_truthfully() -> None:
-    """Verify /api/v1/status reports Phase 0 and does not claim unimplemented features."""
+def test_status_endpoint_reports_phase_one_truthfully() -> None:
+    """Verify /api/v1/status reports Phase 1 and does not claim unimplemented AI features."""
     response = client.get("/api/v1/status")
     assert response.status_code == 200
     data = response.json()
-    assert "Phase 0" in data["phase"]
+    assert "Phase 1" in data["phase"]
     assert data["default_privacy_mode"] == "local_private"
+    assert data["intelligence_is_mock"] is False
     assert data["capabilities"]["api_foundation"]["implemented"] is True
+    assert data["capabilities"]["contract_validation"]["implemented"] is True
     assert data["capabilities"]["pdf_ingestion"]["implemented"] is False
     assert data["capabilities"]["llm_inference"]["implemented"] is False
     assert data["capabilities"]["claim_verification"]["implemented"] is False
