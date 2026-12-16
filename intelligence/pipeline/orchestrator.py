@@ -23,6 +23,20 @@ from intelligence.verification.interfaces import ClaimVerifier, UnimplementedCla
 
 
 @runtime_checkable
+class ExtractionChunkingPipeline(Protocol):
+    """Public contract for Phase 2 extraction, normalization, and chunking."""
+
+    def extract_and_chunk_document(
+        self,
+        pdf_path: Path,
+        document_id: str,
+        document_version: int,
+    ) -> tuple[list[PageExtraction], list[TextChunk]]:
+        """Extract, normalize, and chunk a PDF without requiring embeddings."""
+        ...
+
+
+@runtime_checkable
 class IngestionPipeline(Protocol):
     """Public contract for synchronous document ingestion orchestration."""
 
@@ -77,15 +91,27 @@ class IntelligenceOrchestrator:
         self.citation_resolver = citation_resolver or UnimplementedCitationResolver()
         self.selective_answerer = selective_answerer or UnimplementedSelectiveAnswerer()
 
+    def extract_and_chunk_document(
+        self,
+        pdf_path: Path,
+        document_id: str,
+        document_version: int,
+    ) -> tuple[list[PageExtraction], list[TextChunk]]:
+        """Run Phase 2 extraction, normalization, and page-aware chunking without embeddings."""
+        pages = self.extractor.extract_pages(pdf_path, document_id, document_version)
+        normalized = [self.normalizer.normalize_page(p) for p in pages]
+        chunks = self.chunker.chunk_pages(normalized, self.config.chunking)
+        return normalized, chunks
+
     def ingest_document(
         self,
         pdf_path: Path,
         document_id: str,
         document_version: int,
     ) -> tuple[list[PageExtraction], list[TextChunk], list[list[float]]]:
-        pages = self.extractor.extract_pages(pdf_path, document_id, document_version)
-        normalized = [self.normalizer.normalize_page(p) for p in pages]
-        chunks = self.chunker.chunk_pages(normalized, self.config.chunking)
+        normalized, chunks = self.extract_and_chunk_document(
+            pdf_path, document_id, document_version
+        )
         embeddings = self.embedder.embed_texts(
             [c.text for c in chunks], self.config.embeddings
         )

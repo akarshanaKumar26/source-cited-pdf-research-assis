@@ -217,6 +217,43 @@ class ErrorResponse(StrictContractModel):
     retryable: bool | None = None
 
 
+class ProcessingJob(StrictContractModel):
+    contract_version: Literal["1.0.0"] = CONTRACT_VERSION
+    job_id: str = Field(min_length=1)
+    document_id: str = Field(min_length=1)
+    document_version: int = Field(ge=1)
+    workspace_id: str = Field(min_length=1)
+    status: DocumentProcessingState
+    stage: ProcessingStage
+    error: ErrorResponse | None = None
+    created_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+
+
+class WorkspacePrivacyConfig(StrictContractModel):
+    """Workspace privacy & sync consent contract (requires app-layer authz too)."""
+
+    contract_version: Literal["1.0.0"] = CONTRACT_VERSION
+    workspace_id: str = Field(min_length=1)
+    privacy_mode: WorkspacePrivacyMode
+    sync_consent_granted: bool
+    sync_consent_timestamp: datetime | None = None
+
+    @model_validator(mode="after")
+    def check_cloud_sync_consent(self) -> "WorkspacePrivacyConfig":
+        if (
+            self.privacy_mode == "cloud_synced"
+            and (not self.sync_consent_granted or self.sync_consent_timestamp is None)
+        ):
+            raise ValueError(
+                "cloud_synced mode requires sync_consent_granted=True and sync_consent_timestamp"
+            )
+        if self.sync_consent_granted and self.sync_consent_timestamp is None:
+            raise ValueError("sync_consent_timestamp is required when sync_consent_granted=True")
+        return self
+
+
 class ExperimentRetrievalConfig(StrictContractModel):
     method: RetrievalMethod
     top_k: int = Field(ge=1)
@@ -257,8 +294,12 @@ def validate_chunk_sequence(chunks: list[TextChunk]) -> None:
         seen_ids.add(chunk.chunk_id)
 
 
-def validate_evidence_set(evidence_items: list[RetrievedEvidence]) -> dict[str, EvidenceReference]:
-    """Ensure evidence_id uniqueness and return a trusted lookup table."""
+def validate_evidence_set(
+    evidence_items: list[RetrievedEvidence],
+    authorized_document_ids: set[str] | None = None,
+    expected_document_versions: dict[str, int] | None = None,
+) -> dict[str, EvidenceReference]:
+    """Ensure evidence_id uniqueness, scope authorization, and version provenance."""
     by_id: dict[str, EvidenceReference] = {}
     for item in evidence_items:
         ev = item.evidence
@@ -266,6 +307,17 @@ def validate_evidence_set(evidence_items: list[RetrievedEvidence]) -> dict[str, 
             raise InvalidEvidenceReferenceError(
                 f"Duplicate evidence_id in retrieved set: {ev.evidence_id}"
             )
+        if authorized_document_ids is not None and ev.document_id not in authorized_document_ids:
+            raise InvalidEvidenceReferenceError(
+                f"Evidence {ev.evidence_id} references unauthorized document_id: {ev.document_id}"
+            )
+        if expected_document_versions is not None:
+            expected_ver = expected_document_versions.get(ev.document_id)
+            if expected_ver is not None and ev.document_version != expected_ver:
+                raise InvalidEvidenceReferenceError(
+                    f"Evidence {ev.evidence_id} has document_version={ev.document_version}, "
+                    f"expected {expected_ver} for {ev.document_id}"
+                )
         by_id[ev.evidence_id] = ev
     return by_id
 
@@ -273,6 +325,9 @@ def validate_evidence_set(evidence_items: list[RetrievedEvidence]) -> dict[str, 
 def validate_verified_answer(
     answer: AnswerResponse,
     authorized_evidence_ids: set[str],
+    trusted_evidence_by_id: dict[str, EvidenceReference] | None = None,
+    authorized_document_ids: set[str] | None = None,
+    expected_document_versions: dict[str, int] | None = None,
 ) -> None:
     """Enforce runtime invariants for verified user-facing AnswerResponse payloads."""
     if answer.abstained != (answer.answer_outcome == "abstained"):
@@ -288,10 +343,15 @@ def validate_verified_answer(
             raise ContractValidationError(
                 "Abstained responses must not contain retained_claims or citations"
             )
+    elif not answer.retained_claims:
+        raise ContractValidationError(
+            f"Non-abstained answer_outcome '{answer.answer_outcome}' must retain at least one claim"
+        )
 
     claim_ids = [c.claim_id for c in answer.retained_claims]
     if len(claim_ids) != len(set(claim_ids)):
         raise ContractValidationError("Duplicate claim_id in retained_claims")
+    retained_claim_id_set = set(claim_ids)
 
     citation_indices = [c.citation_index for c in answer.citations]
     if len(citation_indices) != len(set(citation_indices)):
@@ -304,10 +364,36 @@ def validate_verified_answer(
             raise ContractValidationError(
                 f"Retained claim '{claim.claim_id}' is not verified as supported with valid evidence"
             )
+        for ev_id in claim.cited_evidence_ids:
+            if ev_id not in authorized_evidence_ids:
+                raise InvalidEvidenceReferenceError(
+                    f"Retained claim '{claim.claim_id}' cites unauthorized evidence_id: {ev_id}"
+                )
 
     for citation in answer.citations:
-        ev_id = citation.evidence.evidence_id
-        if ev_id not in authorized_evidence_ids:
-            raise InvalidEvidenceReferenceError(
-                f"Citation references unauthorized or unknown evidence_id: {ev_id}"
+        if citation.claim_id not in retained_claim_id_set:
+            raise ContractValidationError(
+                f"Citation {citation.citation_index} references non-retained claim '{citation.claim_id}'"
             )
+        ev = citation.evidence
+        if ev.evidence_id not in authorized_evidence_ids:
+            raise InvalidEvidenceReferenceError(
+                f"Citation references unauthorized or unknown evidence_id: {ev.evidence_id}"
+            )
+        if authorized_document_ids is not None and ev.document_id not in authorized_document_ids:
+            raise InvalidEvidenceReferenceError(
+                f"Citation references unauthorized document_id: {ev.document_id}"
+            )
+        if expected_document_versions is not None:
+            expected_ver = expected_document_versions.get(ev.document_id)
+            if expected_ver is not None and ev.document_version != expected_ver:
+                raise InvalidEvidenceReferenceError(
+                    f"Citation has mismatched document_version={ev.document_version} "
+                    f"for {ev.document_id} (expected {expected_ver})"
+                )
+        if trusted_evidence_by_id is not None:
+            trusted_ev = trusted_evidence_by_id.get(ev.evidence_id)
+            if trusted_ev is None or ev != trusted_ev:
+                raise InvalidEvidenceReferenceError(
+                    f"Citation evidence {ev.evidence_id} does not match trusted server record"
+                )
