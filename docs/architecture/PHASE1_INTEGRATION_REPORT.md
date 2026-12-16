@@ -42,8 +42,15 @@
 - **Mocked / Test-Only:** `DeterministicTestIntelligenceAdapter`, `CrossModuleDeterministicBridge`, and `intelligence.testing` synthetic fixtures.
 - **Deferred (Phase 2+):** Real PDF extraction (PyMuPDF), file uploads, SQLite/Supabase persistence, JWT/RLS auth, embeddings, FAISS/pgvector/BM25 retrieval, Ollama inference, claim verification, OCR, and `ProcessingStage` progress callbacks.
 
-## 7. Phase 2 Prerequisites
+## 7. Outstanding Technical Requirements (Tracked for Phases 2–9)
 
-1. Supervising architect acceptance of `integration/phase1` and merge authorization into `main`.
-2. Finalize `ProcessingStage` callback/hook design for `IntelligenceOrchestrator.extract_and_chunk_document` and authorization scope parameters for `QAPipeline.answer_question`.
-3. Install Phase 2 PDF extraction dependency (`pymupdf`) in Member 1's Python 3.12 environment upon Phase 2 authorization.
+- **TD-01 — Explicit Authorization Context:** Before real retrieval integration, intelligence QA interfaces must receive application-resolved authorized document IDs, document versions, and applicable trusted evidence. Missing authorization context must fail closed. Client-supplied identifiers must never be treated as proof of authorization, and omitted authorization scope must be explicitly distinguished from an explicitly empty scope.
+- **TD-02 — Processing-Stage Callbacks:** Introduce intermediate processing-stage callbacks only when actual ingestion and job progress requirements justify them. The platform retains ownership of `ProcessingJob` lifecycle (`pending -> processing -> ready | failed`).
+- **TD-03 — Local Runtime Security:** Before local-private MVP acceptance, verify `Origin` and `Host` validation, local companion authentication, safe redirect behavior, trusted internal file paths, and effective outbound-network restrictions. Synthetic socket interception is not proof of complete offline privacy.
+- **TD-04 — Dependency Warning:** Track the existing `StarletteDeprecationWarning` involving `httpx` vs `httpx2` compatibility (`starlette==1.10.0`). Do not blindly upgrade or replace dependencies to remove the warning.
+
+## 8. Phase 2 Prerequisites
+
+1. Member 2 review and explicit merge authorization for the `integration/phase1` -> `main` pull request (preserving both feature branch histories via merge commit).
+2. Resolution of **TD-01** and **TD-02** interface boundaries prior to wiring real retrieval and ingestion progress updates.
+3. Installation of Phase 2 PDF extraction dependency (`pymupdf`) in Member 1's Python `3.12.10` environment upon Phase 2 authorization.
