@@ -15,7 +15,8 @@
 ## 2. Phase 2 Tokenizer Provisioning (`scripts/validation/provision_ci_tokenizer.py`)
 
 - Downloads **only** `tokenizer.json` from `sentence-transformers/all-MiniLM-L6-v2` at pinned revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` (no PyTorch or embedding weights).
-- Verifies SHA-256 (`be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037`) and confirms `hf_hub_download(..., local_files_only=True)` resolves from the HuggingFace cache.
+- Also populates the default `main` ref in the HuggingFace cache via `hf_hub_download(..., local_files_only=False)` so fresh runners without pre-existing `refs/main` resolve `hf_hub_download(..., local_files_only=True)` in the runtime tokenizer loader.
+- Verifies SHA-256 (`be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037`) on both pinned and default lookups, confirms `local_files_only=True` resolution succeeds, and runs subsequent pytest checks with `HF_HUB_OFFLINE=1`.
 
 ## 3. Recommended Branch Protection & PR Policy
 

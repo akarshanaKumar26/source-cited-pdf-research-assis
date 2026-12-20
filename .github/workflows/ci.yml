@@ -71,6 +71,8 @@ jobs:
         run: ruff check backend intelligence research local_runtime worker tests
 
       - name: Run integrated pytest suite
+        env:
+          HF_HUB_OFFLINE: "1"
         run: pytest backend/tests intelligence/tests local_runtime/tests tests/integration -v
 
   frontend-quality:
