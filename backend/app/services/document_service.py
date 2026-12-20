@@ -2,6 +2,7 @@
 
 import secrets
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import UploadFile
 from sqlalchemy import select
@@ -31,6 +32,7 @@ from backend.app.schemas.document import (
 from backend.app.schemas.validators import validate_processing_job_transition
 from backend.app.storage.local_pdf_storage import (
     delete_stored_pdf,
+    resolve_stored_pdf_path,
     sanitize_original_filename,
     save_pdf_stream,
 )
@@ -209,6 +211,12 @@ class SQLiteDocumentService:
             return [_to_document_metadata(row) for row in rows]
 
     def get_document(self, workspace_id: str, document_id: str) -> DocumentMetadata:
+        if not document_id or "/" in document_id or "\\" in document_id or ".." in document_id:
+            raise ValidationPlatformError(
+                "Invalid document identifier.",
+                error_code="INVALID_DOCUMENT_ID",
+                status_code=422,
+            )
         with self._session_factory() as session:
             ws = self._require_local_workspace(session, workspace_id)
             record = session.get(DocumentRecord, document_id)
@@ -218,6 +226,28 @@ class SQLiteDocumentService:
                     error_code="DOCUMENT_NOT_FOUND",
                 )
             return _to_document_metadata(record)
+
+    def get_document_file(self, workspace_id: str, document_id: str) -> tuple[Path, str]:
+        if not document_id or "/" in document_id or "\\" in document_id or ".." in document_id:
+            raise ValidationPlatformError(
+                "Invalid document identifier.",
+                error_code="INVALID_DOCUMENT_ID",
+                status_code=422,
+            )
+        with self._session_factory() as session:
+            ws = self._require_local_workspace(session, workspace_id)
+            record = session.get(DocumentRecord, document_id)
+            if record is None or record.workspace_id != ws.workspace_id:
+                raise NotFoundPlatformError(
+                    "Document not found in workspace.",
+                    error_code="DOCUMENT_NOT_FOUND",
+                )
+            pdf_path = resolve_stored_pdf_path(
+                self._storage_root,
+                ws.workspace_id,
+                record.stored_filename,
+            )
+            return pdf_path, record.original_filename
 
     def get_job(self, workspace_id: str, job_id: str) -> ProcessingJob:
         with self._session_factory() as session:

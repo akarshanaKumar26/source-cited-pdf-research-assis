@@ -173,6 +173,63 @@ async function requestAuthenticatedJson<T>(
   }
 }
 
+async function requestAuthenticatedBinary(
+  baseUrl: string,
+  path: string
+): Promise<ArrayBuffer> {
+  const fetchWithToken = async (token: string) =>
+    fetch(`${baseUrl}${path}`, {
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+  let token = await ensureLocalSessionToken(baseUrl);
+  let response = await fetchWithToken(token);
+
+  if (response.status === 401) {
+    let errorCode: string | undefined;
+    try {
+      const errBody = (await response.clone().json()) as Partial<ErrorResponse>;
+      errorCode = errBody.error_code;
+    } catch {
+      errorCode = undefined;
+    }
+    if (
+      errorCode === "EXPIRED_SESSION_TOKEN" ||
+      errorCode === "INVALID_SESSION_TOKEN"
+    ) {
+      localSessionTokens.delete(baseUrl);
+      token = await ensureLocalSessionToken(baseUrl);
+      response = await fetchWithToken(token);
+    }
+  }
+
+  if (!response.ok) {
+    let parsedError: ErrorResponse | null = null;
+    try {
+      const body = (await response.json()) as Partial<ErrorResponse>;
+      if (
+        body &&
+        typeof body.error_code === "string" &&
+        typeof body.message === "string"
+      ) {
+        parsedError = body as ErrorResponse;
+      }
+    } catch {
+      parsedError = null;
+    }
+    throw new ApiClientError(
+      parsedError?.message ?? `Request failed with HTTP ${response.status}`,
+      response.status,
+      parsedError
+    );
+  }
+
+  return response.arrayBuffer();
+}
+
 export function createApiClient(
   privacyMode: WorkspacePrivacyMode = "local_private"
 ) {
@@ -234,5 +291,10 @@ export function createApiClient(
         }
       );
     },
+    fetchDocumentBytes: (workspaceId: string, documentId: string) =>
+      requestAuthenticatedBinary(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(documentId)}/content`
+      ),
   };
 }

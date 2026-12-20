@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi.responses import FileResponse
 
 from backend.app.core.dependencies import get_document_service, require_local_session
 from backend.app.schemas.contracts import DocumentMetadata, ProcessingJob
@@ -64,6 +65,30 @@ async def get_document(
 ) -> DocumentMetadata:
     """Retrieve metadata for a document scoped to the given workspace."""
     return service.get_document(workspace_id, document_id)
+
+
+@router.get(
+    "/documents/{document_id}/content",
+    summary="Stream PDF content for an existing workspace document",
+)
+async def get_document_content(
+    workspace_id: str,
+    document_id: str,
+    service: Annotated[SQLiteDocumentService, Depends(get_document_service)],
+) -> FileResponse:
+    """Serve the stored PDF inline without caching or exposing internal paths."""
+    pdf_path, original_filename = service.get_document_file(workspace_id, document_id)
+    safe_name = original_filename.replace('"', "").replace("\r", "").replace("\n", "")
+    return FileResponse(
+        path=pdf_path,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{safe_name}"',
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get(

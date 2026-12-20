@@ -10,6 +10,7 @@ from fastapi import UploadFile
 
 from backend.app.core.errors import (
     ConflictPlatformError,
+    NotFoundPlatformError,
     PlatformError,
     ValidationPlatformError,
 )
@@ -175,3 +176,49 @@ def delete_stored_pdf(
     target_path = (docs_dir / stored_filename).resolve()
     if target_path.is_relative_to(docs_dir) and target_path.parent == docs_dir:
         target_path.unlink(missing_ok=True)
+
+
+def resolve_stored_pdf_path(
+    storage_root: str | Path,
+    workspace_id: str,
+    stored_filename: str,
+) -> Path:
+    """Resolve and verify readability of an existing stored PDF inside workspace storage."""
+    if (
+        not stored_filename
+        or "/" in stored_filename
+        or "\\" in stored_filename
+        or ".." in stored_filename
+        or "\x00" in stored_filename
+        or not stored_filename.lower().endswith(".pdf")
+    ):
+        raise ValidationPlatformError(
+            "Invalid stored document reference.",
+            error_code="INVALID_DOCUMENT_REFERENCE",
+            status_code=422,
+        )
+
+    docs_dir = resolve_workspace_documents_dir(storage_root, workspace_id)
+    target_path = (docs_dir / stored_filename).resolve()
+    if not target_path.is_relative_to(docs_dir) or target_path.parent != docs_dir:
+        raise ValidationPlatformError(
+            "Document path escapes workspace storage.",
+            error_code="WORKSPACE_PATH_VIOLATION",
+            status_code=422,
+        )
+    _assert_no_symlink(target_path)
+    if not target_path.exists() or not target_path.is_file():
+        raise NotFoundPlatformError(
+            "Stored PDF file not found.",
+            error_code="STORED_FILE_NOT_FOUND",
+        )
+    try:
+        with target_path.open("rb") as fh:
+            fh.read(1)
+    except OSError as exc:
+        raise PlatformError(
+            error_code="STORED_FILE_UNREADABLE",
+            message="Stored PDF file cannot be read.",
+            status_code=500,
+        ) from exc
+    return target_path

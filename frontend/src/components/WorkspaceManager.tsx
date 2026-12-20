@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { PdfViewer } from "@/components/PdfViewer";
 import {
   ErrorBanner,
   LoadingBanner,
@@ -19,7 +20,9 @@ export function WorkspaceManager() {
   const [workspaces, setWorkspaces] = useState<WorkspaceResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [documents, setDocuments] = useState<DocumentMetadata[]>([]);
+  const [viewingDoc, setViewingDoc] = useState<DocumentMetadata | null>(null);
   const [docsLoading, setDocsLoading] = useState(false);
+  const [docsError, setDocsError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,16 +69,17 @@ export function WorkspaceManager() {
 
   const loadDocuments = useCallback(async (workspaceId: string) => {
     setDocsLoading(true);
+    setDocsError(null);
     try {
       const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
       const res = await client.listDocuments(workspaceId);
       setDocuments(res.documents);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
+        setDocsError(err.message);
         setStructuredError(err.errorResponse);
       } else {
-        setErrorMessage(
+        setDocsError(
           err instanceof Error ? err.message : "Failed to load documents"
         );
       }
@@ -85,6 +89,7 @@ export function WorkspaceManager() {
   }, []);
 
   useEffect(() => {
+    setViewingDoc(null);
     if (selectedId) {
       void loadDocuments(selectedId);
     } else {
@@ -349,6 +354,24 @@ export function WorkspaceManager() {
             </form>
 
             <div className="mt-3">
+              {docsError && (
+                <div className="mb-3 space-y-2">
+                  <ErrorBanner
+                    title="Failed to load documents"
+                    message={docsError}
+                    error={structuredError}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void loadDocuments(selectedWorkspace.workspace_id)
+                    }
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               {docsLoading ? (
                 <LoadingBanner label="Loading workspace documents..." />
               ) : documents.length === 0 ? (
@@ -357,30 +380,57 @@ export function WorkspaceManager() {
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {documents.map((doc) => (
-                    <li
-                      key={doc.document_id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    >
-                      <div>
-                        <p className="font-medium text-slate-900">
-                          {doc.filename}
-                        </p>
-                        <p className="font-mono text-[11px] text-slate-500">
-                          {doc.document_id}
-                          {doc.file_size_bytes != null
-                            ? ` • ${doc.file_size_bytes} bytes`
-                            : ""}
-                        </p>
-                      </div>
-                      <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                        {doc.processing_state}
-                      </span>
-                    </li>
-                  ))}
+                  {documents.map((doc) => {
+                    const isViewing =
+                      viewingDoc?.document_id === doc.document_id;
+                    return (
+                      <li
+                        key={doc.document_id}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs ${
+                          isViewing
+                            ? "border-slate-900 bg-slate-100"
+                            : "border-slate-200 bg-slate-50"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900">
+                            {doc.filename}
+                          </p>
+                          <p className="font-mono text-[11px] text-slate-500">
+                            {doc.document_id}
+                            {doc.file_size_bytes != null
+                              ? ` • ${Math.max(1, Math.round(doc.file_size_bytes / 1024))} KB`
+                              : ""}
+                            {` • ${new Date(doc.created_at).toLocaleString()}`}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            {doc.processing_state}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setViewingDoc(doc)}
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
+                          >
+                            {isViewing ? "Viewing" : "View PDF"}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
+
+            {viewingDoc && (
+              <PdfViewer
+                workspaceId={selectedWorkspace.workspace_id}
+                documentId={viewingDoc.document_id}
+                filename={viewingDoc.filename}
+                onClose={() => setViewingDoc(null)}
+              />
+            )}
           </div>
         </>
       )}
