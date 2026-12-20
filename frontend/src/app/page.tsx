@@ -2,64 +2,58 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-interface HealthPayload {
-  status: string;
-  service: string;
-  version: string;
-}
-
-interface CapabilityStatus {
-  implemented: boolean;
-  status: string;
-}
-
-interface StatusPayload {
-  service: string;
-  version: string;
-  environment: string;
-  phase: string;
-  default_privacy_mode: string;
-  capabilities: Record<string, CapabilityStatus>;
-}
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
+import { AppShell } from "@/components/AppShell";
+import { ErrorBanner, LoadingBanner } from "@/components/StatusStates";
+import {
+  ApiClientError,
+  createApiClient,
+  type HealthPayload,
+  type RuntimeBoundaryPayload,
+  type StatusPayload,
+} from "@/lib/api-client";
+import { FRONTEND_CONFIG } from "@/lib/config";
+import type { ErrorResponse } from "@/types/contracts";
 
 export default function DevelopmentStatusPage() {
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [statusData, setStatusData] = useState<StatusPayload | null>(null);
+  const [boundary, setBoundary] = useState<RuntimeBoundaryPayload | null>(null);
   const [connectionState, setConnectionState] = useState<
     "checking" | "connected" | "unreachable"
   >("checking");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [structuredError, setStructuredError] = useState<ErrorResponse | null>(
+    null
+  );
 
   const checkBackend = useCallback(async () => {
     setConnectionState("checking");
     setErrorMessage(null);
+    setStructuredError(null);
     try {
-      const [healthRes, statusRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/health`, { cache: "no-store" }),
-        fetch(`${API_BASE_URL}/api/v1/status`, { cache: "no-store" }),
+      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
+      const [healthJson, statusJson, boundaryJson] = await Promise.all([
+        client.getHealth(),
+        client.getStatus(),
+        client.getRuntimeBoundary(),
       ]);
-
-      if (!healthRes.ok) {
-        throw new Error(`Health endpoint returned HTTP ${healthRes.status}`);
-      }
-      const healthJson: HealthPayload = await healthRes.json();
       setHealth(healthJson);
-
-      if (statusRes.ok) {
-        const statusJson: StatusPayload = await statusRes.json();
-        setStatusData(statusJson);
-      }
+      setStatusData(statusJson);
+      setBoundary(boundaryJson);
       setConnectionState("connected");
     } catch (err) {
       setHealth(null);
       setStatusData(null);
+      setBoundary(null);
       setConnectionState("unreachable");
-      setErrorMessage(
-        err instanceof Error ? err.message : "Failed to reach backend service"
-      );
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        setStructuredError(err.errorResponse);
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to reach backend service"
+        );
+      }
     }
   }, []);
 
@@ -67,46 +61,53 @@ export default function DevelopmentStatusPage() {
     void checkBackend();
   }, [checkBackend]);
 
-  return (
-    <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <header className="mb-8 border-b border-slate-200 pb-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Development Foundation Status
-        </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          Source-Cited PDF Research Assistant
-        </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          An Evidence-Verified Retrieval-Augmented Framework for Source-Cited
-          Question Answering over PDF Documents.
-        </p>
-      </header>
+  const activePrivacyMode =
+    statusData?.default_privacy_mode ?? FRONTEND_CONFIG.defaultPrivacyMode;
 
-      <section className="grid gap-4 sm:grid-cols-2">
+  return (
+    <AppShell
+      title="Source-Cited PDF Research Assistant"
+      subtitle="An Evidence-Verified Retrieval-Augmented Framework for Source-Cited Question Answering over PDF Documents."
+      privacyMode={activePrivacyMode}
+      isMockAdapter={Boolean(boundary?.intelligence_is_mock)}
+    >
+      <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
           <h2 className="text-sm font-medium text-slate-500">
-            Frontend Initialization
+            Frontend Foundation
           </h2>
           <p className="mt-2 text-lg font-semibold text-emerald-700">
-            Initialized (Next.js App Router)
+            Operational
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            TypeScript + Tailwind CSS active
+            Next.js App Router + Typed v1.0.0 Contracts
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
           <h2 className="text-sm font-medium text-slate-500">
-            Current Development Phase
+            Development Phase
           </h2>
-          <p className="mt-2 text-lg font-semibold text-slate-900">
-            {statusData?.phase ?? "Phase 0: Shared Repository Foundation"}
+          <p className="mt-2 text-base font-semibold text-slate-900">
+            {statusData?.phase ?? "Phase 1: Product & Platform Foundation"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Default Privacy Mode:{" "}
+            Runtime Target:{" "}
             <code className="rounded bg-slate-100 px-1 py-0.5">
-              {statusData?.default_privacy_mode ?? "local_private"}
+              {FRONTEND_CONFIG.localRuntimeUrl}
             </code>
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 className="text-sm font-medium text-slate-500">
+            Intelligence Adapter
+          </h2>
+          <p className="mt-2 text-base font-semibold text-slate-900">
+            {boundary?.intelligence_provider ?? "unconfigured"}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Status: {boundary?.intelligence_status ?? "checking"}
           </p>
         </div>
       </section>
@@ -120,7 +121,7 @@ export default function DevelopmentStatusPage() {
             <p className="text-xs text-slate-500">
               Endpoint:{" "}
               <code className="rounded bg-slate-100 px-1 py-0.5">
-                {API_BASE_URL}/health
+                {FRONTEND_CONFIG.localRuntimeUrl}/health
               </code>
             </p>
           </div>
@@ -135,9 +136,7 @@ export default function DevelopmentStatusPage() {
 
         <div className="mt-4">
           {connectionState === "checking" && (
-            <p className="text-sm text-slate-600">
-              Checking backend liveness...
-            </p>
+            <LoadingBanner label="Checking backend liveness and runtime boundary..." />
           )}
           {connectionState === "connected" && health && (
             <div className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900">
@@ -148,12 +147,11 @@ export default function DevelopmentStatusPage() {
             </div>
           )}
           {connectionState === "unreachable" && (
-            <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-              <p className="font-medium">Backend unreachable</p>
-              {errorMessage && (
-                <p className="mt-1 text-xs text-amber-800">{errorMessage}</p>
-              )}
-            </div>
+            <ErrorBanner
+              title="Backend unreachable"
+              message={errorMessage}
+              error={structuredError}
+            />
           )}
         </div>
 
@@ -162,7 +160,7 @@ export default function DevelopmentStatusPage() {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Reported Backend Capabilities
             </h3>
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(statusData.capabilities).map(([name, info]) => (
                 <li
                   key={name}
@@ -184,6 +182,6 @@ export default function DevelopmentStatusPage() {
           </div>
         )}
       </section>
-    </main>
+    </AppShell>
   );
 }

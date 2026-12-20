@@ -1,46 +1,49 @@
-# Project Handover — Phase 0 Complete (Phase 1 Ready)
+# Project Handover — Phase 1 Integrated (PR Pending Merge to `main`)
 
 ## 1. Current Repository State
 
-- **Active Phase:** Phase 0 — Shared Repository Foundation (**Complete & Published**)
-- **Default Branch:** `main`
-- **Member Development Branches:** `feature/intelligence` (Member 1) and `feature/platform` (Member 2), branched from the approved Phase 0 `main` checkpoint.
+- **Active Integration Branch:** `integration/phase1` (pending PR review by Member 2 and merge authorization to `main`; Phase 1 is **not** yet published to `main`).
+- **Approved Checkpoints:**
+  - `origin/main` (Phase 0): `16077cc27de891895e8eef8e5527bed33323f4a8`
+  - `origin/feature/intelligence` (Member 1 Phase 1): `75eb11cf4b61945bfbb37ace9a1583dad68c6180`
+  - `origin/feature/platform` (Member 2 Phase 1): `27bd47b3398f802ec1dd58b5f5ded48c0c5754b8`
+  - `integration/phase1` (Cross-Module Integration): `897c213ab72555c49a8a50de367093d74a1b2751` (plus subsequent documentation commit)
 - **Remote:** `origin` -> `https://github.com/akarshanaKumar26/source-cited-pdf-research-assis.git`
 
-## 2. Completed Work (Phase 0)
+## 2. Completed Milestones (Phase 1)
 
-1. **Repository Structure & Hygiene:** Monorepo directories (`frontend/`, `backend/`, `intelligence/`, `local_runtime/`, `worker/`, `contracts/`, `research/`, `infrastructure/`, `tests/`, `docs/`, `scripts/`, `.github/`), `.gitignore`, `.gitattributes`, `.editorconfig`, and `.env.example`.
-2. **Governance & Architecture Documentation:** `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `PROJECT_SCOPE.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `ROADMAP.md`, `SECURITY.md`, `research/README.md`, `docs/decisions/ADR-001-docker-free-development-and-deployment.md`, `docs/decisions/ADR-002-supabase-managed-cloud-platform.md`, `docs/architecture/SHARED_CONTRACT_REVIEW.md`, `docs/development/ENVIRONMENT_REQUIREMENTS.md`, `.github/CODEOWNERS` (pending GitHub usernames), and `.github/pull_request_template.md`.
-3. **Docker-Free & Supabase Architecture Amendments (ADR-001 & ADR-002):** Permanently excluded Docker/Docker Compose; adopted native local development (`.venv`, Node.js/npm, SQLite + FAISS, native Ollama, PowerShell scripts) and selected **Supabase** (Auth, managed PostgreSQL + `pgvector`, private Storage, RLS) as the planned cloud platform for `cloud_synced` workspaces, with Render for application hosting.
-4. **Approved Shared Contracts (`1.0.0`):** Promoted all 14 JSON Schema Draft 2020-12 contracts in `contracts/schemas/` and synthetic examples in `contracts/examples/` to `1.0.0`, with verification/abstention safeguards on `QuestionRequest` and `ExperimentMetadata` plus positive/negative tests in `tests/integration/test_contracts.py`.
-5. **Minimal FastAPI Backend & Next.js Frontend:** Implemented `GET /health` and `GET /api/v1/status` (`backend/app/main.py`) and minimal Next.js `15.5.29` status page (`frontend/src/app/page.tsx`).
+1. **Member 1 (`feature/intelligence` — `75eb11c`):** Prepared Python `3.12.10` (`intelligence/.venv`), established `intelligence/` typed interfaces and `IntelligenceOrchestrator` (including extraction-only `extract_and_chunk_document`), implemented `1.0.0` contract adapters & runtime validators, created `intelligence.testing` synthetic adapters/fixtures, and initialized `research/` experiment config & dataset manifest templates.
+2. **Member 2 (`feature/platform` — `27bd47b`):** Implemented Phase 1 backend foundation routes (`/api/v1/runtime/boundary`, `/api/v1/questions/validate`, `/api/v1/questions/preview`, `/api/v1/privacy/validate-routing`), `UnconfiguredIntelligenceAdapter` default, `DeterministicTestIntelligenceAdapter` (dev/test only), `local_runtime/` & `worker/` boundary interfaces, `ErrorResponse` mapping, privacy routing guards, and updated Next.js frontend status/boundary UI.
+3. **Cross-Module Integration (`integration/phase1` — `897c213`):** Merged both branches with zero conflicts, created test-only `CrossModuleDeterministicBridge` (`backend/app/services/cross_module_test_bridge.py`), and verified bidirectional contract conversion, extraction-only flow, all 8 QA preview scenarios, authorization/privacy boundaries, and error translation in `tests/integration/test_phase1_cross_module.py`.
 
-## 3. Member Ownership & Parallel Development Boundaries
+## 3. Environment Standard & Startup Instructions
 
-- **Member 1 (`feature/intelligence`):** `intelligence/`, `research/`
-- **Member 2 (`feature/platform`):** `frontend/`, `backend/`, `local_runtime/`, `worker/`, `infrastructure/`
-- **Shared Protected Areas (require joint approval):** `contracts/`, `tests/integration/`, `tests/end_to_end/`, root architecture docs, `pyproject.toml`, `requirements-dev.txt`, `.github/`, `scripts/setup/`, and shared validation scripts.
+- **Python Standard:** **Python `3.12.10`** (`tests/.venv` for integrated validation; `intelligence/.venv` for Member 1).
+- **Frontend Standard:** Node.js `v24.15.0`, npm `11.12.1`, Next.js `15.5.29`.
+- **Development Startup:**
+  - Backend (default `disabled` adapter): `.\tests\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`
+  - Frontend: `cd frontend; npm run start -- -H 127.0.0.1 -p 3000` (or `npm run dev`)
+- **Validation Commands:**
+  - `.\tests\.venv\Scripts\python.exe -m pip check`
+  - `.\tests\.venv\Scripts\python.exe -m ruff check backend intelligence research local_runtime worker tests`
+  - `.\tests\.venv\Scripts\python.exe -m pytest backend/tests intelligence/tests local_runtime/tests tests/integration -v`
+  - `cd frontend; npx tsc --noEmit; npm run lint; npm run build`
 
-## 4. Environment Details & Preparation Requirements
+## 4. Implemented vs. Test-Only vs. Deferred Functionality
 
-- **Verified Host Toolchain:** Windows (PowerShell 5.1), Python `3.14.0` (`.venv`), Node.js `v24.15.0`, npm `11.12.1`, Git `2.54.0.windows.1`.
-- **Python 3.12 Preparation Requirement:** Target **Python 3.12** for shared team development (especially Member 1 ML dependencies in `intelligence/requirements.txt` and `research/requirements.txt` in Phases 2–3). Python 3.12 is not installed on this initialization host, so ML wheel compatibility on Python 3.12 remains an environment preparation task.
-- **Not Installed on Host:** Ollama, PostgreSQL client tools, `intelligence/requirements.txt`, `research/requirements.txt`.
+- **Implemented (Foundation):** Repository structure, `1.0.0` contracts, FastAPI foundation endpoints, runtime contract validators, privacy routing validation, `ErrorResponse` mapping, Next.js status UI, and research configuration schemas.
+- **Test-Only (Never Enabled in Production):** `CrossModuleDeterministicBridge`, `DeterministicTestIntelligenceAdapter`, and `intelligence.testing` synthetic fixtures.
+- **Not Yet Implemented (Deferred to Phases 2–9):** Real PDF extraction (PyMuPDF), file uploads, SQLite/Supabase persistence, production authentication & RLS, embeddings, FAISS/pgvector/BM25 retrieval, Ollama/cloud LLM inference, real claim verification, OCR, and background job execution.
 
-## 5. Not Yet Implemented (Explicitly Out of Phase 0 Scope)
+## 5. Outstanding Technical Requirements (TD-01 – TD-04)
 
-- **Supabase connectivity & RLS:** Not implemented or tested (no Supabase project created).
-- **AI inference, embeddings & retrieval:** Not implemented (no models downloaded; no Ollama integration).
-- **PDF ingestion, chunking & verification pipeline:** Not implemented.
-- **Reusable runtime contract validators:** `tests/integration/test_contracts.py` contains test-only assertions; mandatory reusable runtime validators must be implemented in Phase 1.
+- **TD-01 — Explicit Authorization Context:** Before real retrieval integration, intelligence QA interfaces must receive application-resolved authorized document IDs, document versions, and applicable trusted evidence. Missing authorization context must fail closed. Client-supplied identifiers must never be treated as proof of authorization, and omitted authorization scope must be explicitly distinguished from an explicitly empty scope.
+- **TD-02 — Processing-Stage Callbacks:** Introduce intermediate processing-stage callbacks only when actual ingestion and job progress requirements justify them. The platform retains ownership of `ProcessingJob` lifecycle.
+- **TD-03 — Local Runtime Security:** Before local-private MVP acceptance, verify `Origin` and `Host` validation, local companion authentication, safe redirect behavior, trusted internal file paths, and effective outbound-network restrictions. Synthetic socket interception is not proof of complete offline privacy.
+- **TD-04 — Dependency Warning:** Track the existing `StarletteDeprecationWarning` involving `httpx` vs `httpx2` compatibility (`starlette==1.10.0`). Do not blindly upgrade or replace dependencies to remove the warning.
 
-## 6. Outstanding Production & Governance Decisions
+## 6. Next Authorized Actions
 
-- Populate `.github/CODEOWNERS` once actual GitHub usernames are confirmed (and ensure the second member is invited as a collaborator if not already granted access).
-- Review PyMuPDF AGPLv3 licensing implications prior to production release.
-- Review native Windows background worker compatibility (Redis/Celery) before Phase 8.
-- Keep `1.0.0` contracts frozen unless changes are jointly approved and versioned.
-
-## 7. Next Authorized Phase
-
-- **Phase 1 — Independent Module Foundations and Shared Contracts** (authorized under the master prompt and member-specific prompts once `main`, `feature/intelligence`, and `feature/platform` are published).
+1. Member 2 reviews the `integration/phase1` -> `main` pull request.
+2. Merge `integration/phase1` into `main` (preserving both feature histories; no squash/rebase) only after explicit Member 2 review confirmation and supervisor authorization.
+3. Await supervisor prompt before starting **Phase 2: PDF ingestion and document workspace**.

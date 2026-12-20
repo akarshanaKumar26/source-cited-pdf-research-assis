@@ -1,16 +1,19 @@
-"""FastAPI application entry point for Phase 0 foundation."""
+"""FastAPI application entry point for Phase 1 platform foundation."""
 
 import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from backend.app.api.v1 import api_v1_router
 from backend.app.core.config import get_settings
+from backend.app.core.errors import PlatformError
 from backend.app.core.logging import configure_logging
+from backend.app.schemas.contracts import ErrorResponse
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +42,7 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
-        description="Phase 0 backend foundation for the Source-Cited PDF Research Assistant.",
+        description="Phase 1 platform foundation for the Source-Cited PDF Research Assistant.",
         lifespan=lifespan,
     )
 
@@ -47,17 +50,44 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=False,
-        allow_methods=["GET", "OPTIONS"],
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    @application.exception_handler(PlatformError)
+    async def platform_error_handler(request: Request, exc: PlatformError) -> JSONResponse:
+        request_id = request.headers.get("X-Request-ID")
+        payload = exc.to_error_response(request_id=request_id)
+        return JSONResponse(status_code=exc.status_code, content=payload.model_dump())
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        request_id = request.headers.get("X-Request-ID")
+        first_err = exc.errors()[0] if exc.errors() else {}
+        loc = ".".join(str(part) for part in first_err.get("loc", []))
+        msg = first_err.get("msg", "Request validation failed")
+        safe_message = f"{loc}: {msg}" if loc else msg
+        payload = ErrorResponse(
+            error_code="REQUEST_VALIDATION_ERROR",
+            message=safe_message,
+            request_id=request_id,
+            retryable=False,
+        )
+        return JSONResponse(status_code=422, content=payload.model_dump())
 
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unhandled error processing %s %s", request.method, request.url.path)
-        return JSONResponse(
-            status_code=500,
-            content={"detail": "Internal server error"},
+        request_id = request.headers.get("X-Request-ID")
+        payload = ErrorResponse(
+            error_code="INTERNAL_SERVER_ERROR",
+            message="An unexpected internal error occurred.",
+            request_id=request_id,
+            retryable=False,
         )
+        return JSONResponse(status_code=500, content=payload.model_dump())
 
     @application.get("/health", response_model=HealthResponse, tags=["health"], summary="Liveness check")
     async def health_check() -> HealthResponse:

@@ -1,11 +1,11 @@
 # Project Roadmap
 
-Only **Phase 0** is authorized for execution at this time. Subsequent phases require explicit supervisor approval.
+Phase 0 is published on `main`. **Phase 1** is integrated and validated on `integration/phase1` (pending PR review and merge to `main`). **Phase 2** requires explicit supervisor approval before starting.
 
 | Phase | Name | Scope Summary | Status |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | Repository foundation | Monorepo structure, governance/architecture docs, draft v1 contracts, minimal FastAPI & Next.js skeletons, native setup/validation scripts, validation & initial commit. | **Active (Current)** |
-| **Phase 1** | Independent module foundations and shared contracts | Finalize v1 contracts, Python package configs, DB schema foundations, CI workflows, independent Member 1 & Member 2 module skeletons. | Pending approval |
+| **Phase 0** | Repository foundation | Monorepo structure, governance/architecture docs, approved `1.0.0` contracts, minimal FastAPI & Next.js skeletons, native setup/validation scripts. | **Completed (`main`)** |
+| **Phase 1** | Independent module foundations and shared contracts | Member 1 (`feature/intelligence`) & Member 2 (`feature/platform`) foundations, runtime contract validators, privacy/error boundaries, deterministic test bridge, cross-module integration tests. | **Validated on `integration/phase1` (PR pending merge to `main`)** |
 | **Phase 2** | PDF ingestion and document workspace | Workspace CRUD, PDF upload/validation, PyMuPDF page extraction, normalization, page-aware chunking, SQLite/local storage, PDF.js viewer. | Pending approval |
 | **Phase 3** | Embeddings and retrieval | CPU `all-MiniLM-L6-v2` embeddings, FAISS local index, `rank_bm25` sparse retrieval, Reciprocal Rank Fusion (RRF). | Pending approval |
 | **Phase 4** | Answer generation and citations | Ollama provider adapter, `qwen3:4b` / `qwen3:1.7b` benchmarking, structured claim generation, deterministic `evidence_id` citation mapping. | Pending approval |
