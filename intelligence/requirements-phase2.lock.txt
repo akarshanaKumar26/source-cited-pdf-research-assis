@@ -1,0 +1,9 @@
+# Pinned Phase 2 dependencies in intelligence/.venv (Python 3.12.10)
+pymupdf==1.28.2
+tokenizers==0.23.3
+huggingface-hub==2.8.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+annotated-types==0.8.0
+typing_extensions==4.16.0
+typing-inspection==0.4.5
