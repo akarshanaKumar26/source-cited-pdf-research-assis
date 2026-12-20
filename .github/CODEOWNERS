@@ -1,20 +1,28 @@
-# CODEOWNERS — Pending Configuration
+# Code Ownership Mapping (Routing Aid — Not an Authorization Boundary)
 #
-# Actual GitHub usernames for Member 1 and Member 2 are not yet configured.
-# Do not invent usernames. Populate this file once GitHub handles are confirmed.
+# Member 1 — Intelligence & Research Engineering: @akarshanaKumar26
+# Member 2 — Product & Platform Engineering:      @aishvarya-p
 #
-# Intended Ownership Mapping:
-# /intelligence/                  @<member-1-github-handle>
-# /research/                      @<member-1-github-handle>
-#
-# /frontend/                      @<member-2-github-handle>
-# /backend/                       @<member-2-github-handle>
-# /local_runtime/                 @<member-2-github-handle>
-# /worker/                        @<member-2-github-handle>
-# /infrastructure/                @<member-2-github-handle>
-#
-# Shared Protected Areas (require both members):
-# /contracts/                     @<member-1-github-handle> @<member-2-github-handle>
-# /tests/integration/             @<member-1-github-handle> @<member-2-github-handle>
-# /tests/end_to_end/              @<member-1-github-handle> @<member-2-github-handle>
-# /.github/                       @<member-1-github-handle> @<member-2-github-handle>
+# Ordinary module-specific PRs request review only from the owning member.
+# Shared protected areas require coordination and review from both members.
+
+# Member 1 Owned Directories
+/intelligence/                  @akarshanaKumar26
+/research/                      @akarshanaKumar26
+
+# Member 2 Owned Directories
+/frontend/                      @aishvarya-p
+/backend/                       @aishvarya-p
+/local_runtime/                 @aishvarya-p
+/worker/                        @aishvarya-p
+/infrastructure/                @aishvarya-p
+
+# Shared Protected Areas (require both members)
+/contracts/                     @akarshanaKumar26 @aishvarya-p
+/tests/                         @akarshanaKumar26 @aishvarya-p
+/docs/                          @akarshanaKumar26 @aishvarya-p
+/.github/                       @akarshanaKumar26 @aishvarya-p
+/scripts/                       @akarshanaKumar26 @aishvarya-p
+/pyproject.toml                 @akarshanaKumar26 @aishvarya-p
+/requirements-dev.txt           @akarshanaKumar26 @aishvarya-p
+/*.md                           @akarshanaKumar26 @aishvarya-p
