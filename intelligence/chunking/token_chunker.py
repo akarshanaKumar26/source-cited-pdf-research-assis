@@ -63,6 +63,10 @@ class MiniLMTokenChunker:
                 tokenizer_path=self._tokenizer_path,
                 local_files_only=self._local_files_only,
             )
+        # Disable built-in truncation/padding (e.g. MiniLM tokenizer.json defaults to 128)
+        # so full pages are tokenized before sliding-window chunking.
+        self._tokenizer.no_truncation()
+        self._tokenizer.no_padding()
         return self._tokenizer
 
     def chunk_pages(
@@ -102,7 +106,17 @@ class MiniLMTokenChunker:
                 char_end = offsets[end_idx - 1][1]
                 chunk_text = text[char_start:char_end]
 
-                if chunk_text.strip():
+                # Independently verify emitted chunk token count with special tokens reserved.
+                actual_tokens = len(tokenizer.encode(chunk_text, add_special_tokens=False).ids)
+                while actual_tokens > effective_max and end_idx > start_idx + 1:
+                    end_idx -= 1
+                    char_end = offsets[end_idx - 1][1]
+                    chunk_text = text[char_start:char_end]
+                    actual_tokens = len(
+                        tokenizer.encode(chunk_text, add_special_tokens=False).ids
+                    )
+
+                if chunk_text.strip() and actual_tokens > 0:
                     if char_end < char_start:
                         raise ContractValidationError("Chunk offsets inverted")
                     chunks.append(
@@ -116,7 +130,7 @@ class MiniLMTokenChunker:
                             page_number=page.page_number,
                             chunk_index=page_chunk_idx,
                             text=chunk_text,
-                            token_count=end_idx - start_idx,
+                            token_count=actual_tokens,
                             tokenizer_id=config.tokenizer_id,
                             chunking_config_id=config.chunking_config_id,
                             char_start=char_start,
@@ -127,6 +141,10 @@ class MiniLMTokenChunker:
 
                 if end_idx >= total_tokens:
                     break
-                start_idx += step
+                next_start = start_idx + step
+                if next_start >= end_idx and end_idx < total_tokens:
+                    # Ensure forward progress even if effective_max shrunk end_idx.
+                    next_start = max(start_idx + 1, end_idx - config.overlap_tokens)
+                start_idx = next_start
 
         return chunks

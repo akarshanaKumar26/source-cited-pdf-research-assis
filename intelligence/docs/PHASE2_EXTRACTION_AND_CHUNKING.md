@@ -17,9 +17,10 @@
 `DeterministicTextNormalizer` / `normalize_text()` applies non-destructive rules:
 1. Unicode `NFC` normalization.
 2. `\r\n` and `\r` -> `\n`.
-3. `\u00a0` (NBSP) -> ASCII space; zero-width characters (`\u200b`, `\u200c`, `\u200d`, `\ufeff`) removed.
-4. Horizontal whitespace (`[ \t\f\v]+`) collapsed to `" "` per line; line ends trimmed.
-5. `3+` consecutive newlines collapsed to `\n\n`; leading/trailing page whitespace stripped.
+3. `\u00a0` (NBSP) -> ASCII space.
+4. Preserves Unicode joiners/non-joiners (`U+200C`, `U+200D`), `U+200B`, `U+FEFF`, combining characters, multilingual scripts, punctuation, and symbols.
+5. Horizontal whitespace (`[ \t\f\v]+`) collapsed to `" "` per line; line ends trimmed.
+6. `3+` consecutive newlines collapsed to `\n\n`; leading/trailing page whitespace stripped.
 Case, punctuation, numbers, and symbols are preserved to maintain exact evidence meaning.
 
 ## 4. Offset & Evidence Identifier Semantics
@@ -30,9 +31,9 @@ Case, punctuation, numbers, and symbols are preserved to maintain exact evidence
 
 ## 5. Tokenizer Selection & Chunking Algorithm (`intelligence/chunking/token_chunker.py`)
 
-- **Tokenizer:** HuggingFace `tokenizers==0.23.3` loading `sentence-transformers/all-MiniLM-L6-v2` `tokenizer.json` **without** PyTorch or embedding weights.
+- **Tokenizer:** HuggingFace `tokenizers==0.23.3` loading `sentence-transformers/all-MiniLM-L6-v2` `tokenizer.json` **without** PyTorch or embedding weights (verified cached revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`, SHA-256 `be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037`).
 - **Configuration (`ChunkingConfig`):** `target_tokens=180` (150–200 range), `overlap_tokens=25` (20–30 range), `max_model_tokens=256`.
-- **Special Tokens:** Reserves 2 positions for `[CLS]` and `[SEP]` (`effective_max = 254`). Encodes with `add_special_tokens=False` so token offset tuples map directly to `normalized_text`.
+- **Special Tokens & Token Count Verification:** Reserves 2 positions for `[CLS]` and `[SEP]` (`effective_max = 254`). Encodes with `add_special_tokens=False` so token offset tuples map directly to `normalized_text`, then independently encodes each emitted `chunk.text` to verify `token_count` and ensure `<= max_model_tokens` with special tokens included.
 - **Algorithm:** Processes each page independently (never crosses page boundaries), steps by `max(1, min(target_tokens, effective_max) - overlap_tokens)` (preventing infinite loops), skips empty chunks, and handles arbitrarily long unbroken text.
 
 ## 6. Dependencies & Offline Operation
