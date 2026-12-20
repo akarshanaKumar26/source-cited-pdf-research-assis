@@ -13,6 +13,9 @@ from backend.app.api.v1 import api_v1_router
 from backend.app.core.config import get_settings
 from backend.app.core.errors import PlatformError
 from backend.app.core.logging import configure_logging
+from backend.app.core.security import HostAndOriginMiddleware
+from backend.app.core.session import get_local_session_store
+from backend.app.database.session import dispose_all_sqlite_engines
 from backend.app.schemas.contracts import ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -28,11 +31,15 @@ class HealthResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Initialize structured logging on application startup."""
+    """Initialize structured logging on startup and dispose resources on shutdown."""
     settings = get_settings()
     configure_logging(settings.log_level)
     logger.info("Backend foundation initialized (%s)", settings.app_phase)
-    yield
+    try:
+        yield
+    finally:
+        dispose_all_sqlite_engines()
+        get_local_session_store().clear()
 
 
 def create_app() -> FastAPI:
@@ -53,6 +60,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["*"],
     )
+    application.add_middleware(HostAndOriginMiddleware, settings=settings)
 
     @application.exception_handler(PlatformError)
     async def platform_error_handler(request: Request, exc: PlatformError) -> JSONResponse:

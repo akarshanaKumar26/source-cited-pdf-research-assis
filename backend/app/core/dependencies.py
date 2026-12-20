@@ -2,10 +2,11 @@
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Header
 
 from backend.app.core.config import Settings, get_settings
-from backend.app.core.errors import ProviderUnavailableError
+from backend.app.core.errors import PlatformError, ProviderUnavailableError
+from backend.app.core.session import LocalSession, LocalSessionStore, get_local_session_store
 from backend.app.services.intelligence_boundary import (
     IntelligenceAdapter,
     UnconfiguredIntelligenceAdapter,
@@ -20,6 +21,38 @@ from backend.app.services.workspace_service import (
 def get_app_settings() -> Settings:
     """Provide application settings."""
     return get_settings()
+
+
+def get_session_store() -> LocalSessionStore:
+    """Provide the local session store."""
+    return get_local_session_store()
+
+
+def extract_bearer_token(authorization: str | None) -> str:
+    """Extract and validate a Bearer token from the Authorization header."""
+    if not authorization:
+        raise PlatformError(
+            error_code="MISSING_SESSION_TOKEN",
+            message="Local session authentication is required.",
+            status_code=401,
+        )
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1].strip():
+        raise PlatformError(
+            error_code="INVALID_SESSION_TOKEN",
+            message="Authorization header must use Bearer token format.",
+            status_code=401,
+        )
+    return parts[1].strip()
+
+
+def require_local_session(
+    store: Annotated[LocalSessionStore, Depends(get_session_store)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> LocalSession:
+    """Require a valid, non-expired local session token."""
+    token = extract_bearer_token(authorization)
+    return store.verify_token(token)
 
 
 def get_intelligence_adapter(

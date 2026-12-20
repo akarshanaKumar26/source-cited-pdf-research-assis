@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from backend.app.core.dependencies import get_workspace_service
+from backend.app.core.dependencies import get_workspace_service, require_local_session
 from backend.app.schemas.workspace import (
     WorkspaceCreateRequest,
     WorkspaceListResponse,
@@ -13,7 +13,11 @@ from backend.app.schemas.workspace import (
 )
 from backend.app.services.workspace_service import WorkspaceService
 
-router = APIRouter(prefix="/workspaces", tags=["workspaces"])
+router = APIRouter(
+    prefix="/workspaces",
+    tags=["workspaces"],
+    dependencies=[Depends(require_local_session)],
+)
 
 
 @router.post(

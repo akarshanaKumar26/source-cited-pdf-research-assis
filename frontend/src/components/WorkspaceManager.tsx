@@ -8,6 +8,7 @@ import {
   PrivacyModeBadge,
 } from "@/components/StatusStates";
 import { ApiClientError, createApiClient } from "@/lib/api-client";
+import { FRONTEND_CONFIG } from "@/lib/config";
 import type { ErrorResponse, WorkspaceResponse } from "@/types/contracts";
 
 export function WorkspaceManager() {
@@ -28,7 +29,7 @@ export function WorkspaceManager() {
     setErrorMessage(null);
     setStructuredError(null);
     try {
-      const client = createApiClient("local_private");
+      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
       const data = await client.listWorkspaces();
       setWorkspaces(data.workspaces);
       setSelectedId((prev) => {
@@ -62,11 +63,11 @@ export function WorkspaceManager() {
     setErrorMessage(null);
     setStructuredError(null);
     try {
-      const client = createApiClient("local_private");
+      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
       const created = await client.createWorkspace({
         name: nameInput.trim(),
         description: descriptionInput.trim() || null,
-        privacy_mode: "local_private",
+        privacy_mode: FRONTEND_CONFIG.defaultPrivacyMode,
       });
       setNameInput("");
       setDescriptionInput("");
@@ -93,7 +94,7 @@ export function WorkspaceManager() {
     setErrorMessage(null);
     setStructuredError(null);
     try {
-      const client = createApiClient("local_private");
+      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
       const updated = await client.updateWorkspace(selectedId, {
         name: renameInput.trim(),
       });
@@ -192,7 +193,10 @@ export function WorkspaceManager() {
                 <li key={ws.workspace_id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(ws.workspace_id)}
+                    onClick={() => {
+                      setSelectedId(ws.workspace_id);
+                      setRenameInput("");
+                    }}
                     className={`w-full rounded-md border p-3 text-left transition ${
                       isSelected
                         ? "border-slate-900 bg-slate-50"

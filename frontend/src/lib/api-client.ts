@@ -43,6 +43,13 @@ export interface RuntimeBoundaryPayload {
   intelligence_status: string;
 }
 
+interface LocalSessionBootstrapPayload {
+  token: string;
+  token_type: "Bearer";
+  expires_at: string;
+  ttl_seconds: number;
+}
+
 export class ApiClientError extends Error {
   readonly status: number;
   readonly errorResponse: ErrorResponse | null;
@@ -58,6 +65,9 @@ export class ApiClientError extends Error {
     this.errorResponse = errorResponse;
   }
 }
+
+// Ephemeral per-tab in-memory token store keyed by baseUrl (never logged or placed in URLs).
+const localSessionTokens = new Map<string, string>();
 
 async function requestJson<T>(
   baseUrl: string,
@@ -77,7 +87,11 @@ async function requestJson<T>(
     let parsedError: ErrorResponse | null = null;
     try {
       const body = (await response.json()) as Partial<ErrorResponse>;
-      if (body && typeof body.error_code === "string" && typeof body.message === "string") {
+      if (
+        body &&
+        typeof body.error_code === "string" &&
+        typeof body.message === "string"
+      ) {
         parsedError = body as ErrorResponse;
       }
     } catch {
@@ -93,7 +107,58 @@ async function requestJson<T>(
   return (await response.json()) as T;
 }
 
-export function createApiClient(privacyMode: WorkspacePrivacyMode = "local_private") {
+async function ensureLocalSessionToken(baseUrl: string): Promise<string> {
+  const existing = localSessionTokens.get(baseUrl);
+  if (existing) {
+    return existing;
+  }
+  const session = await requestJson<LocalSessionBootstrapPayload>(
+    baseUrl,
+    "/api/v1/auth/local-session",
+    { method: "POST" }
+  );
+  localSessionTokens.set(baseUrl, session.token);
+  return session.token;
+}
+
+async function requestAuthenticatedJson<T>(
+  baseUrl: string,
+  path: string,
+  init?: RequestInit
+): Promise<T> {
+  const token = await ensureLocalSessionToken(baseUrl);
+  try {
+    return await requestJson<T>(baseUrl, path, {
+      ...init,
+      headers: {
+        ...(init?.headers ?? {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch (err) {
+    if (
+      err instanceof ApiClientError &&
+      err.status === 401 &&
+      (err.errorResponse?.error_code === "EXPIRED_SESSION_TOKEN" ||
+        err.errorResponse?.error_code === "INVALID_SESSION_TOKEN")
+    ) {
+      localSessionTokens.delete(baseUrl);
+      const refreshed = await ensureLocalSessionToken(baseUrl);
+      return requestJson<T>(baseUrl, path, {
+        ...init,
+        headers: {
+          ...(init?.headers ?? {}),
+          Authorization: `Bearer ${refreshed}`,
+        },
+      });
+    }
+    throw err;
+  }
+}
+
+export function createApiClient(
+  privacyMode: WorkspacePrivacyMode = "local_private"
+) {
   const baseUrl = resolveApiBaseUrl(privacyMode);
 
   return {
@@ -108,19 +173,26 @@ export function createApiClient(privacyMode: WorkspacePrivacyMode = "local_priva
         body: JSON.stringify(payload),
       }),
     listWorkspaces: () =>
-      requestJson<WorkspaceListResponse>(baseUrl, "/api/v1/workspaces"),
+      requestAuthenticatedJson<WorkspaceListResponse>(
+        baseUrl,
+        "/api/v1/workspaces"
+      ),
     createWorkspace: (payload: WorkspaceCreateRequest) =>
-      requestJson<WorkspaceResponse>(baseUrl, "/api/v1/workspaces", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+      requestAuthenticatedJson<WorkspaceResponse>(
+        baseUrl,
+        "/api/v1/workspaces",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
+      ),
     getWorkspace: (workspaceId: string) =>
-      requestJson<WorkspaceResponse>(
+      requestAuthenticatedJson<WorkspaceResponse>(
         baseUrl,
         `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`
       ),
     updateWorkspace: (workspaceId: string, payload: WorkspaceUpdateRequest) =>
-      requestJson<WorkspaceResponse>(
+      requestAuthenticatedJson<WorkspaceResponse>(
         baseUrl,
         `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`,
         {

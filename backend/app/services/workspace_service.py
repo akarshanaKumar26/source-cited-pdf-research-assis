@@ -7,8 +7,9 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.app.core.errors import NotFoundPlatformError, PrivacyBoundaryError
+from backend.app.core.errors import NotFoundPlatformError, PlatformError, PrivacyBoundaryError
 from backend.app.database.session import (
+    cleanup_workspace_storage_root,
     get_sqlite_session_factory,
     resolve_workspace_storage_root,
     validate_workspace_id,
@@ -64,7 +65,15 @@ class SQLiteWorkspaceRepository:
             )
 
         workspace_id = f"ws_{secrets.token_hex(12)}"
-        resolve_workspace_storage_root(self._storage_root, workspace_id)
+        try:
+            resolve_workspace_storage_root(self._storage_root, workspace_id)
+        except OSError as exc:
+            raise PlatformError(
+                error_code="STORAGE_PROVISIONING_FAILED",
+                message="Unable to provision isolated workspace storage.",
+                status_code=500,
+            ) from exc
+
         now = datetime.now(UTC)
 
         record = WorkspaceRecord(
@@ -77,11 +86,19 @@ class SQLiteWorkspaceRepository:
             created_at=now,
             updated_at=now,
         )
-        with self._session_factory() as session:
-            session.add(record)
-            session.commit()
-            session.refresh(record)
-            return _to_response(record)
+        try:
+            with self._session_factory() as session:
+                session.add(record)
+                session.commit()
+                session.refresh(record)
+                return _to_response(record)
+        except Exception as exc:
+            cleanup_workspace_storage_root(self._storage_root, workspace_id)
+            raise PlatformError(
+                error_code="WORKSPACE_PERSISTENCE_FAILED",
+                message="Unable to persist workspace metadata.",
+                status_code=500,
+            ) from exc
 
     def list_all(self) -> list[WorkspaceResponse]:
         with self._session_factory() as session:

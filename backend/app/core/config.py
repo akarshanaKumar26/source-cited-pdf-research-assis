@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     local_storage_dir: str = "./local_data/storage"
     local_sqlite_path: str = "./local_data/metadata.db"
+    local_session_ttl_seconds: int = 3600
 
     intelligence_provider_mode: IntelligenceProviderMode = "disabled"
 
