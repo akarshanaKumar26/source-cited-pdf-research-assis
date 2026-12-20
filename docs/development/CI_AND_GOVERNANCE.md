@@ -4,10 +4,13 @@
 
 - **Triggers:** `pull_request` (targeting `main`), `push` (to `main`), and `workflow_dispatch`.
 - **Permissions & Concurrency:** Least-privilege `contents: read` only; supersedes older in-progress runs per ref. Never uses `pull_request_target` or repository secrets.
+- **Hosted Runner & Python Resolution Policy:**
+  - All three jobs pin `runs-on: ubuntu-24.04` (avoiding `ubuntu-latest`, which moved to Ubuntu 26.04 and lacked prebuilt Python `3.12.10` x64 toolcache binaries in `actions/setup-python@v5`).
+  - Both Python jobs request `python-version: '3.12'` (minor-version resolution) and log `python --version`. Local development continues using Python `3.12.10`, so CI and local environments may use different Python 3.12 patch versions while keeping dependency lockfiles pinned.
 - **Jobs:**
   1. `repo-safety` (**Repo Safety & Hygiene**): Runs `python scripts/validation/check_repo_hygiene.py` against `git ls-files` to reject tracked `.env` files, private PDFs, model weights, `.venv`, `node_modules`, `.next`, private datasets, or Docker files (while allowing `.env.example`, `research/datasets/manifest.example.json`, lockfiles, and `.gitkeep`). *Note: This does not replace comprehensive secret scanning.*
-  2. `python-quality` (**Python Lint & Tests**): Sets up Python `3.12.10` with pip caching, installs `backend/requirements.txt` + `requirements-dev.txt` + `intelligence/requirements-phase2.lock.txt` (falling back to `requirements-phase1.lock.txt` on Phase 1 branches), runs `pip check`, provisions `tokenizer.json` when Phase 2 is present, runs `ruff check`, and executes `pytest` across `backend/tests`, `intelligence/tests`, `local_runtime/tests`, and `tests/integration`.
-  3. `frontend-quality` (**Frontend Typecheck, Lint & Build**): Sets up Node.js `22` LTS with npm caching, runs `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build` in `frontend/`.
+  2. `python-quality` (**Python Lint & Tests**): Sets up Python `'3.12'` on `ubuntu-24.04` with pip caching, installs `backend/requirements.txt` + `requirements-dev.txt` + `intelligence/requirements-phase2.lock.txt` (falling back to `requirements-phase1.lock.txt` on Phase 1 branches), runs `pip check`, provisions `tokenizer.json` when Phase 2 is present, runs `ruff check`, and executes `pytest` across `backend/tests`, `intelligence/tests`, `local_runtime/tests`, and `tests/integration`.
+  3. `frontend-quality` (**Frontend Typecheck, Lint & Build**): Sets up Node.js `22` LTS on `ubuntu-24.04` with npm caching, runs `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build` in `frontend/`.
 
 ## 2. Phase 2 Tokenizer Provisioning (`scripts/validation/provision_ci_tokenizer.py`)
 
