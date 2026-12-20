@@ -7,6 +7,10 @@ from fastapi import Depends, Header
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.errors import PlatformError, ProviderUnavailableError
 from backend.app.core.session import LocalSession, LocalSessionStore, get_local_session_store
+from backend.app.services.document_service import (
+    SQLiteDocumentService,
+    build_sqlite_document_service,
+)
 from backend.app.services.intelligence_boundary import (
     IntelligenceAdapter,
     UnconfiguredIntelligenceAdapter,
@@ -82,4 +86,15 @@ def get_workspace_service(
     return build_sqlite_workspace_service(
         sqlite_path=settings.local_sqlite_path,
         storage_root=settings.local_storage_dir,
+    )
+
+
+def get_document_service(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> SQLiteDocumentService:
+    """Provide the SQLite-backed document upload and job lifecycle service."""
+    return build_sqlite_document_service(
+        sqlite_path=settings.local_sqlite_path,
+        storage_root=settings.local_storage_dir,
+        max_upload_size_bytes=settings.max_upload_size_bytes,
     )

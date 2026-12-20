@@ -1,5 +1,7 @@
 """Server-side Host and Origin validation middleware for local companion protection."""
 
+import os
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -40,7 +42,10 @@ class HostAndOriginMiddleware(BaseHTTPMiddleware):
         call_next: RequestResponseEndpoint,
     ) -> Response:
         request_id = request.headers.get("X-Request-ID")
-        allow_testserver = self._settings.app_env.lower() != "production"
+        allow_testserver = (
+            self._settings.app_env.lower() in {"test", "testing"}
+            or "PYTEST_CURRENT_TEST" in os.environ
+        )
         host_header = request.headers.get("host")
 
         if not is_allowed_host_header(host_header, allow_testserver=allow_testserver):

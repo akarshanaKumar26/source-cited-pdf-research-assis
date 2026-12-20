@@ -195,3 +195,13 @@ export interface WorkspaceUpdateRequest {
   name?: string;
   description?: string | null;
 }
+
+export interface DocumentUploadResponse {
+  document: DocumentMetadata;
+  job: ProcessingJob;
+}
+
+export interface DocumentListResponse {
+  documents: DocumentMetadata[];
+  total: number;
+}

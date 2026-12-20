@@ -78,11 +78,40 @@ class LocalSessionStore:
             return session
 
     def renew_session(self, token: str, ttl_seconds: int = 3600) -> tuple[str, LocalSession]:
-        """Rotate a valid session token and extend its expiration."""
-        old_session = self.verify_token(token)
+        """Atomically verify, invalidate, and rotate a valid session token."""
+        if not token or len(token) < 16:
+            raise PlatformError(
+                error_code="INVALID_SESSION_TOKEN",
+                message="Invalid local session token.",
+                status_code=401,
+            )
+        old_hash = self._hash_token(token)
+        now = datetime.now(UTC)
+        new_token = secrets.token_urlsafe(32)
+        new_hash = self._hash_token(new_token)
+        new_session = LocalSession(
+            token_hash=new_hash,
+            issued_at=now,
+            expires_at=now + timedelta(seconds=ttl_seconds),
+        )
         with self._lock:
-            self._sessions.pop(old_session.token_hash, None)
-        return self.issue_session(ttl_seconds=ttl_seconds)
+            existing = self._sessions.get(old_hash)
+            if existing is None:
+                raise PlatformError(
+                    error_code="INVALID_SESSION_TOKEN",
+                    message="Invalid local session token.",
+                    status_code=401,
+                )
+            if now >= existing.expires_at:
+                del self._sessions[old_hash]
+                raise PlatformError(
+                    error_code="EXPIRED_SESSION_TOKEN",
+                    message="Local session token has expired.",
+                    status_code=401,
+                )
+            del self._sessions[old_hash]
+            self._sessions[new_hash] = new_session
+        return new_token, new_session
 
     def clear(self) -> None:
         """Clear all active sessions (used during shutdown or tests)."""

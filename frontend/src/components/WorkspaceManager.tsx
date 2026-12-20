@@ -9,11 +9,19 @@ import {
 } from "@/components/StatusStates";
 import { ApiClientError, createApiClient } from "@/lib/api-client";
 import { FRONTEND_CONFIG } from "@/lib/config";
-import type { ErrorResponse, WorkspaceResponse } from "@/types/contracts";
+import type {
+  DocumentMetadata,
+  ErrorResponse,
+  WorkspaceResponse,
+} from "@/types/contracts";
 
 export function WorkspaceManager() {
   const [workspaces, setWorkspaces] = useState<WorkspaceResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<DocumentMetadata[]>([]);
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [nameInput, setNameInput] = useState("");
@@ -55,6 +63,59 @@ export function WorkspaceManager() {
   useEffect(() => {
     void loadWorkspaces();
   }, [loadWorkspaces]);
+
+  const loadDocuments = useCallback(async (workspaceId: string) => {
+    setDocsLoading(true);
+    try {
+      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
+      const res = await client.listDocuments(workspaceId);
+      setDocuments(res.documents);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        setStructuredError(err.errorResponse);
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to load documents"
+        );
+      }
+    } finally {
+      setDocsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedId) {
+      void loadDocuments(selectedId);
+    } else {
+      setDocuments([]);
+    }
+  }, [selectedId, loadDocuments]);
+
+  const handleUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedId || !selectedFile) return;
+    setUploading(true);
+    setErrorMessage(null);
+    setStructuredError(null);
+    try {
+      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
+      const res = await client.uploadDocument(selectedId, selectedFile);
+      setDocuments((prev) => [res.document, ...prev]);
+      setSelectedFile(null);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        setStructuredError(err.errorResponse);
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to upload PDF"
+        );
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,30 +283,106 @@ export function WorkspaceManager() {
       </div>
 
       {selectedWorkspace && (
-        <form
-          onSubmit={(e) => void handleRename(e)}
-          className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4"
-        >
-          <span className="text-xs font-medium text-slate-600">
-            Selected: <strong className="text-slate-900">{selectedWorkspace.name}</strong>
-          </span>
-          <input
-            type="text"
-            value={renameInput}
-            onChange={(e) => setRenameInput(e.target.value)}
-            placeholder="Rename selected workspace"
-            aria-label="Rename selected workspace"
-            maxLength={120}
-            className="min-w-48 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={submitting || !renameInput.trim()}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        <>
+          <form
+            onSubmit={(e) => void handleRename(e)}
+            className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4"
           >
-            Rename
-          </button>
-        </form>
+            <span className="text-xs font-medium text-slate-600">
+              Selected:{" "}
+              <strong className="text-slate-900">
+                {selectedWorkspace.name}
+              </strong>
+            </span>
+            <input
+              type="text"
+              value={renameInput}
+              onChange={(e) => setRenameInput(e.target.value)}
+              placeholder="Rename selected workspace"
+              aria-label="Rename selected workspace"
+              maxLength={120}
+              className="min-w-48 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={submitting || !renameInput.trim()}
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Rename
+            </button>
+          </form>
+
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Workspace Documents
+              </h3>
+              <button
+                type="button"
+                onClick={() => void loadDocuments(selectedWorkspace.workspace_id)}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Refresh Documents
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleUpload(e)}
+              className="mt-3 flex flex-wrap items-center gap-3"
+            >
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                aria-label="Select PDF file to upload"
+                onChange={(e) =>
+                  setSelectedFile(e.target.files?.[0] ?? null)
+                }
+                className="text-xs text-slate-600 file:mr-3 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-50"
+              />
+              <button
+                type="submit"
+                disabled={uploading || !selectedFile}
+                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {uploading ? "Uploading..." : "Upload PDF"}
+              </button>
+            </form>
+
+            <div className="mt-3">
+              {docsLoading ? (
+                <LoadingBanner label="Loading workspace documents..." />
+              ) : documents.length === 0 ? (
+                <p className="rounded-md border border-dashed border-slate-200 p-3 text-xs text-slate-500">
+                  No PDFs uploaded to this workspace yet.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {documents.map((doc) => (
+                    <li
+                      key={doc.document_id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <p className="font-medium text-slate-900">
+                          {doc.filename}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500">
+                          {doc.document_id}
+                          {doc.file_size_bytes != null
+                            ? ` • ${doc.file_size_bytes} bytes`
+                            : ""}
+                        </p>
+                      </div>
+                      <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {doc.processing_state}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </>
       )}
     </section>
   );

@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Source-Cited PDF Research Assistant"
     app_env: str = "development"
-    app_phase: str = "Phase 2-A: Workspace Management Foundation"
+    app_phase: str = "Phase 2-B: PDF Upload, Local Storage & Processing Lifecycle"
     app_version: str = "0.1.0"
     log_level: str = "INFO"
 
@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     local_storage_dir: str = "./local_data/storage"
     local_sqlite_path: str = "./local_data/metadata.db"
     local_session_ttl_seconds: int = 3600
+    max_upload_size_bytes: int = 25 * 1024 * 1024
 
     intelligence_provider_mode: IntelligenceProviderMode = "disabled"
 

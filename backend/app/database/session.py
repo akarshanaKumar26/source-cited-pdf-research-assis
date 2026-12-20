@@ -10,12 +10,13 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.errors import ValidationPlatformError
+from backend.app.models import document as _document_models  # noqa: F401
 from backend.app.models.workspace import Base
 
 WORKSPACE_ID_REGEX = re.compile(r"^ws_[a-zA-Z0-9_-]{8,60}$")
 
 _ENGINE_LOCK = threading.Lock()
-_ACTIVE_ENGINES: list[Engine] = []
+_ACTIVE_ENGINES: dict[str, Engine] = {}
 
 
 def validate_workspace_id(workspace_id: str) -> str:
@@ -80,14 +81,24 @@ def get_sqlite_session_factory(sqlite_path: str) -> sessionmaker[Session]:
     )
     Base.metadata.create_all(bind=engine)
     with _ENGINE_LOCK:
-        _ACTIVE_ENGINES.append(engine)
+        _ACTIVE_ENGINES[db_path.as_posix()] = engine
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
+def dispose_sqlite_engine(sqlite_path: str) -> None:
+    """Dispose a specific SQLite engine by path without affecting unrelated instances."""
+    key = Path(sqlite_path).resolve().as_posix()
+    with _ENGINE_LOCK:
+        engine = _ACTIVE_ENGINES.pop(key, None)
+    if engine is not None:
+        engine.dispose()
 
 
 def dispose_all_sqlite_engines() -> None:
     """Dispose all cached SQLite engines on application shutdown and clear factory cache."""
     with _ENGINE_LOCK:
-        while _ACTIVE_ENGINES:
-            engine = _ACTIVE_ENGINES.pop()
-            engine.dispose()
+        engines = list(_ACTIVE_ENGINES.values())
+        _ACTIVE_ENGINES.clear()
+    for engine in engines:
+        engine.dispose()
     get_sqlite_session_factory.cache_clear()

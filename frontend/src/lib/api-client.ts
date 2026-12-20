@@ -1,6 +1,8 @@
 import { resolveApiBaseUrl } from "@/lib/config";
 import type {
   AnswerResponse,
+  DocumentListResponse,
+  DocumentUploadResponse,
   ErrorResponse,
   QuestionRequest,
   WorkspaceCreateRequest,
@@ -68,19 +70,23 @@ export class ApiClientError extends Error {
 
 // Ephemeral per-tab in-memory token store keyed by baseUrl (never logged or placed in URLs).
 const localSessionTokens = new Map<string, string>();
+const inFlightSessionRequests = new Map<string, Promise<string>>();
 
 async function requestJson<T>(
   baseUrl: string,
   path: string,
   init?: RequestInit
 ): Promise<T> {
+  const isFormData =
+    typeof FormData !== "undefined" && init?.body instanceof FormData;
+  const headers: Record<string, string> = {
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
   const response = await fetch(`${baseUrl}${path}`, {
     cache: "no-store",
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
+    headers,
   });
 
   if (!response.ok) {
@@ -112,13 +118,24 @@ async function ensureLocalSessionToken(baseUrl: string): Promise<string> {
   if (existing) {
     return existing;
   }
-  const session = await requestJson<LocalSessionBootstrapPayload>(
+  const inFlight = inFlightSessionRequests.get(baseUrl);
+  if (inFlight) {
+    return inFlight;
+  }
+  const promise = requestJson<LocalSessionBootstrapPayload>(
     baseUrl,
     "/api/v1/auth/local-session",
     { method: "POST" }
-  );
-  localSessionTokens.set(baseUrl, session.token);
-  return session.token;
+  )
+    .then((session) => {
+      localSessionTokens.set(baseUrl, session.token);
+      return session.token;
+    })
+    .finally(() => {
+      inFlightSessionRequests.delete(baseUrl);
+    });
+  inFlightSessionRequests.set(baseUrl, promise);
+  return promise;
 }
 
 async function requestAuthenticatedJson<T>(
@@ -200,5 +217,22 @@ export function createApiClient(
           body: JSON.stringify(payload),
         }
       ),
+    listDocuments: (workspaceId: string) =>
+      requestAuthenticatedJson<DocumentListResponse>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/documents`
+      ),
+    uploadDocument: (workspaceId: string, file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return requestAuthenticatedJson<DocumentUploadResponse>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/documents`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+    },
   };
 }
