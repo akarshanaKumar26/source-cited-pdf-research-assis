@@ -49,13 +49,14 @@ jobs:
           cache-dependency-path: |
             backend/requirements.txt
             requirements-dev.txt
+            scripts/validation/requirements-ci.txt
             intelligence/requirements-phase*.lock.txt
 
       - name: Install Python dependencies (Phase 1 & Phase 2 compatible)
         run: |
           python --version
           python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements.txt -r requirements-dev.txt
+          python -m pip install -r backend/requirements.txt -r requirements-dev.txt -r scripts/validation/requirements-ci.txt
           if [ -f intelligence/requirements-phase2.lock.txt ]; then
             python -m pip install -r intelligence/requirements-phase2.lock.txt
           elif [ -f intelligence/requirements-phase1.lock.txt ]; then
