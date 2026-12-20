@@ -138,6 +138,12 @@ def test_invalid_inputs_overlength_and_provider_errors() -> None:
         provider.embed_texts(["valid", "   "], cfg)
 
     with pytest.raises(ContractValidationError, match="non-empty"):
+        provider.embed_texts([123], cfg)  # type: ignore[list-item]
+
+    with pytest.raises(ContractValidationError, match="list of strings"):
+        provider.embed_texts(None, cfg)  # type: ignore[arg-type]
+
+    with pytest.raises(ContractValidationError, match="non-empty"):
         provider.embed_query("", cfg)
 
     with pytest.raises(ContractValidationError, match="silent truncation"):
@@ -233,3 +239,22 @@ def test_orchestrator_ingestion_integration_and_empty_document() -> None:
     )
     with pytest.raises(ContractValidationError, match="count mismatch"):
         bad_orch.ingest_document(Path("sample.pdf"), "d1", 1)
+
+
+def test_artifact_checksum_enforcement_rejects_missing_or_corrupted_files(tmp_path: Path) -> None:
+    from intelligence.embeddings.provisioning import (
+        PINNED_ARTIFACT_SHA256,
+        REQUIRED_MODEL_FILES,
+        verify_artifact_checksums,
+    )
+
+    with pytest.raises(ProviderUnavailableError, match="missing"):
+        verify_artifact_checksums(tmp_path)
+
+    for rel in REQUIRED_MODEL_FILES:
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"corrupted bytes")
+
+    with pytest.raises(ProviderUnavailableError, match="checksum mismatch"):
+        verify_artifact_checksums(tmp_path, expected_checksums=PINNED_ARTIFACT_SHA256)

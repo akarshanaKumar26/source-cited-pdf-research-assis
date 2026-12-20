@@ -11,7 +11,8 @@
 
 - **Model ID:** `sentence-transformers/all-MiniLM-L6-v2`
 - **Pinned Snapshot Revision:** `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`
-- **Total Required Storage Footprint:** `91,567,913` bytes (`87.33 MB` across 10 files; duplicate `pytorch_model.bin`, TF, ONNX, OpenVINO, and Rust artifacts excluded).
+- **Total Required Storage Footprint:** `91,567,913` bytes (`87.33 MiB` / `91.57 MB` across 10 files; duplicate `pytorch_model.bin`, TF, ONNX, OpenVINO, and Rust artifacts excluded).
+- `resolve_local_model_snapshot()` and `provision_embedding_model()` enforce SHA-256 checksum verification (`PINNED_ARTIFACT_SHA256`) before model loading so corrupted local artifacts are rejected prior to inference.
 - Key SHA-256 checksums:
   - `model.safetensors`: `53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db` (`90,868,376` bytes)
   - `tokenizer.json`: `be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037` (`466,247` bytes)
@@ -26,8 +27,10 @@
 ## 4. Explicit Provisioning & Offline Execution
 
 ```powershell
-# Initial explicit install (CPU-only PyTorch)
-.\intelligence\.venv\Scripts\python.exe -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r intelligence\requirements-embeddings.txt
+# Step 1: Install CPU-only PyTorch exclusively from the PyTorch CPU index (avoids multi-index ambiguity)
+.\intelligence\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0+cpu
+# Step 2: Install Sentence Transformers and NumPy from PyPI
+.\intelligence\.venv\Scripts\python.exe -m pip install -r intelligence\requirements-embeddings.txt
 
 # Initial explicit model provisioning (10 required files only, 87.33 MB)
 .\intelligence\.venv\Scripts\python.exe -c "from intelligence.embeddings.provisioning import provision_embedding_model; print(provision_embedding_model()[0])"
@@ -42,8 +45,8 @@
 
 Measured with `python -m intelligence.embeddings.benchmark` (`64` synthetic chunks, `device="cpu"`, `torch==2.16.0+cpu`, `sentence-transformers==6.3.0`):
 
-- **Model storage footprint:** `87.33 MB`
-- **Process RSS:** `47.79 MB` before load -> `497.78 MB` after load (`~450 MB` delta)
+- **Model storage footprint:** `87.33 MiB` (`91.57 MB`, `91,567,913` bytes)
+- **Process RSS:** `47.79 MiB` before load -> `497.78 MiB` after load (`~450 MiB` delta)
 - **Cold init + first query:** `8822.6 ms` (first run: `9548.78 ms`)
 - **Warm single-query avg (5 runs):** `18.35 ms` (first run: `17.74 ms`)
 - **Batch encoding (64 chunks):**
@@ -51,7 +54,7 @@ Measured with `python -m intelligence.embeddings.benchmark` (`64` synthetic chun
   - `batch_size=8`: `480.83 ms` (`133.1 chunks/sec`)
   - `batch_size=16`: `419.64 ms` (`152.51 chunks/sec`)
   - `batch_size=32`: `399.30 ms` (`160.28 chunks/sec`)
-- **Selected Default Batch Size:** **`16`** (retains existing `EmbeddingConfig.batch_size=16`, achieving ~95% of `batch_size=32` throughput while keeping peak batch activation memory lower for CPU-only execution).
+- **Selected Default Batch Size:** **`16`** (retains existing `EmbeddingConfig.batch_size=16`, achieving ~95% of `batch_size=32` throughput without requiring larger batch sizes).
 - Member 2's 8 GB ThinkPad was **not** benchmarked on this host.
 
 ## 6. Known Limitations
