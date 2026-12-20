@@ -1,0 +1,4 @@
+# Pinned Phase 3 FAISS CPU Retrieval Dependencies in intelligence/.venv (Python 3.12.10)
+faiss-cpu==1.16.1
+numpy==2.5.5
+packaging==26.4

@@ -1,0 +1,4 @@
+# Phase 3 FAISS Dense Retrieval Dependencies (CPU-only)
+# Kept separate from intelligence/requirements-phase2.lock.txt so ordinary CI stays lightweight.
+faiss-cpu>=1.8.0
+numpy>=1.26.0
