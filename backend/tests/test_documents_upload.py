@@ -326,3 +326,144 @@ def test_concurrent_pdf_uploads_succeed_without_conflict(tmp_path: Path) -> None
 
     assert all(code == 201 for code, _ in results)
     assert len({doc_id for _, doc_id in results}) == 3
+
+
+@pytest.mark.anyio
+async def test_atomic_no_overwrite_and_racing_finalization(tmp_path: Path) -> None:
+    """Verify atomic os.link finalization never overwrites and cleans temp files."""
+    import asyncio
+    import io
+
+    from fastapi import UploadFile
+
+    from backend.app.core.errors import ConflictPlatformError
+    from backend.app.storage.local_pdf_storage import (
+        resolve_workspace_documents_dir,
+        save_pdf_stream,
+    )
+
+    client = _make_client(tmp_path)
+    _, ws_id = _auth_and_workspace(client)
+    docs_dir = resolve_workspace_documents_dir(tmp_path / "storage", ws_id)
+
+    # 1. Simulate race: destination created mid-stream before finalization
+    target_path = docs_dir / "doc_race_001_v1.pdf"
+    original_bytes = b"%PDF-1.4\n%ORIGINAL\n%%EOF\n"
+    new_bytes = b"%PDF-1.4\n%OVERWRITE_ATTEMPT\n%%EOF\n"
+
+    class _RacingUploadFile(UploadFile):
+        async def read(self, size: int = -1) -> bytes:
+            data = await super().read(size)
+            if data and not target_path.exists():
+                target_path.write_bytes(original_bytes)
+            return data
+
+    racing_file = _RacingUploadFile(filename="race.pdf", file=io.BytesIO(new_bytes))
+    with pytest.raises(ConflictPlatformError) as exc_info:
+        await save_pdf_stream(
+            storage_root=tmp_path / "storage",
+            workspace_id=ws_id,
+            document_id="doc_race_001",
+            document_version=1,
+            upload_file=racing_file,
+            max_size_bytes=1024 * 1024,
+        )
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.error_code == "DOCUMENT_ALREADY_EXISTS"
+    assert target_path.read_bytes() == original_bytes
+    assert list(docs_dir.glob("*.part")) == []
+
+    # 2. Two competing concurrent finalizations for the exact same document_id
+    async def _attempt(payload: bytes) -> str:
+        uf = UploadFile(filename="dup.pdf", file=io.BytesIO(payload))
+        try:
+            await save_pdf_stream(
+                storage_root=tmp_path / "storage",
+                workspace_id=ws_id,
+                document_id="doc_compete_001",
+                document_version=1,
+                upload_file=uf,
+                max_size_bytes=1024 * 1024,
+            )
+            return "ok"
+        except ConflictPlatformError as exc:
+            return exc.error_code
+
+    outcomes = await asyncio.gather(_attempt(original_bytes), _attempt(new_bytes))
+    assert sorted(outcomes) == ["DOCUMENT_ALREADY_EXISTS", "ok"]
+    assert list(docs_dir.glob("*.part")) == []
+
+
+def test_job_status_stage_and_error_consistency(tmp_path: Path) -> None:
+    """Verify invalid status/stage combinations are rejected and failed jobs sync error."""
+    client = _make_client(tmp_path)
+    headers, ws_id = _auth_and_workspace(client)
+
+    up = client.post(
+        f"/api/v1/workspaces/{ws_id}/documents",
+        headers=headers,
+        files={"file": ("job_test.pdf", SAMPLE_PDF, "application/pdf")},
+    ).json()
+    doc_id = up["document"]["document_id"]
+    job_id = up["job"]["job_id"]
+
+    # processing cannot use completed or failed stage (from pending -> processing)
+    for bad_stage in ("completed", "failed"):
+        res = client.patch(
+            f"/api/v1/workspaces/{ws_id}/jobs/{job_id}",
+            headers=headers,
+            json={"status": "processing", "stage": bad_stage},
+        )
+        assert res.status_code == 422
+        assert res.json()["error_code"] == "INVALID_JOB_STAGE"
+
+    # Advance to processing so ready transitions can be tested
+    proc_res = client.patch(
+        f"/api/v1/workspaces/{ws_id}/jobs/{job_id}",
+        headers=headers,
+        json={"status": "processing", "stage": "extracting"},
+    )
+    assert proc_res.status_code == 200
+
+    # ready cannot use queued or extracting stage
+    for bad_stage in ("queued", "extracting"):
+        res = client.patch(
+            f"/api/v1/workspaces/{ws_id}/jobs/{job_id}",
+            headers=headers,
+            json={"status": "ready", "stage": bad_stage},
+        )
+        assert res.status_code == 422
+        assert res.json()["error_code"] == "INVALID_JOB_STAGE"
+
+    # failed requires error details and failed stage
+    no_err = client.patch(
+        f"/api/v1/workspaces/{ws_id}/jobs/{job_id}",
+        headers=headers,
+        json={"status": "failed", "stage": "failed"},
+    )
+    assert no_err.status_code == 422
+    assert no_err.json()["error_code"] == "MISSING_JOB_ERROR_DETAIL"
+
+    # Valid failure transition synchronizes document state and error_message
+    valid_fail = client.patch(
+        f"/api/v1/workspaces/{ws_id}/jobs/{job_id}",
+        headers=headers,
+        json={
+            "status": "failed",
+            "stage": "failed",
+            "error": {
+                "contract_version": "1.0.0",
+                "error_code": "EXTRACTION_FAILED",
+                "message": "Corrupt PDF stream.",
+                "retryable": False,
+            },
+        },
+    )
+    assert valid_fail.status_code == 200
+    JOB_VALIDATOR.validate(valid_fail.json())
+    assert valid_fail.json()["status"] == "failed"
+
+    doc = client.get(f"/api/v1/workspaces/{ws_id}/documents/{doc_id}", headers=headers).json()
+    DOC_VALIDATOR.validate(doc)
+    assert doc["processing_state"] == "failed"
+    assert doc["error_message"] == "Corrupt PDF stream."

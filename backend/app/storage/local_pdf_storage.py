@@ -1,6 +1,7 @@
 """Secure local filesystem storage for uploaded PDFs under workspace boundaries."""
 
 import hashlib
+import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
@@ -138,7 +139,15 @@ async def save_pdf_stream(
                 status_code=422,
             )
 
-        temp_path.replace(target_path)
+        try:
+            os.link(temp_path, target_path)
+        except FileExistsError as exc:
+            raise ConflictPlatformError(
+                "Document version already exists in storage.",
+                error_code="DOCUMENT_ALREADY_EXISTS",
+            ) from exc
+        finally:
+            temp_path.unlink(missing_ok=True)
         return StoredPdfResult(
             stored_filename=stored_filename,
             sha256=hasher.hexdigest(),

@@ -37,6 +37,13 @@ from backend.app.storage.local_pdf_storage import (
 
 ALLOWED_UPLOAD_MIME_TYPES = frozenset({"application/pdf", "application/octet-stream"})
 
+STATUS_ALLOWED_STAGES: dict[DocumentProcessingState, frozenset[ProcessingStage]] = {
+    "pending": frozenset({"queued"}),
+    "processing": frozenset({"extracting", "normalizing", "chunking", "embedding", "indexing"}),
+    "ready": frozenset({"completed"}),
+    "failed": frozenset({"failed"}),
+}
+
 
 def _to_document_metadata(record: DocumentRecord) -> DocumentMetadata:
     state: DocumentProcessingState = record.processing_state  # type: ignore[assignment]
@@ -239,6 +246,25 @@ class SQLiteDocumentService:
                 )
             current_status: DocumentProcessingState = job.status  # type: ignore[assignment]
             validate_processing_job_transition(current_status, payload.status)
+
+            if payload.stage not in STATUS_ALLOWED_STAGES[payload.status]:
+                raise ValidationPlatformError(
+                    f"Stage '{payload.stage}' is not valid for job status '{payload.status}'.",
+                    error_code="INVALID_JOB_STAGE",
+                    status_code=422,
+                )
+            if payload.status == "failed" and payload.error is None:
+                raise ValidationPlatformError(
+                    "Error details are required when transitioning a job to 'failed'.",
+                    error_code="MISSING_JOB_ERROR_DETAIL",
+                    status_code=422,
+                )
+            if payload.status != "failed" and payload.error is not None:
+                raise ValidationPlatformError(
+                    "Error details are only permitted when job status is 'failed'.",
+                    error_code="INVALID_JOB_ERROR_DETAIL",
+                    status_code=422,
+                )
 
             now = datetime.now(UTC)
             job.status = payload.status
