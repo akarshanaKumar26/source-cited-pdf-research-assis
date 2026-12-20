@@ -6,10 +6,11 @@ import threading
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.errors import ValidationPlatformError
+from backend.app.models import conversation as _conversation_models  # noqa: F401
 from backend.app.models import document as _document_models  # noqa: F401
 from backend.app.models.workspace import Base
 
@@ -79,6 +80,13 @@ def get_sqlite_session_factory(sqlite_path: str) -> sessionmaker[Session]:
         connect_args={"check_same_thread": False},
         future=True,
     )
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     Base.metadata.create_all(bind=engine)
     with _ENGINE_LOCK:
         _ACTIVE_ENGINES[db_path.as_posix()] = engine
