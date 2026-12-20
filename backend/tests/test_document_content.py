@@ -63,6 +63,22 @@ def test_authenticated_pdf_content_headers_and_range(tmp_path: Path) -> None:
     assert range_res.content == SAMPLE_PDF[:8]
     assert range_res.headers["content-range"].startswith("bytes 0-7/")
 
+    # HEAD is not registered on @router.get in FastAPI (returns 405 Method Not Allowed)
+    head_res = client.head(
+        f"/api/v1/workspaces/{ws_id}/documents/{doc_id}/content",
+        headers=headers,
+    )
+    assert head_res.status_code == 405
+    assert head_res.content == b""
+
+    # Unsatisfiable byte-range request returns 416 Range Not Satisfiable
+    unsatisfiable_res = client.get(
+        f"/api/v1/workspaces/{ws_id}/documents/{doc_id}/content",
+        headers={**headers, "Range": "bytes=999999-"},
+    )
+    assert unsatisfiable_res.status_code == 416
+    assert unsatisfiable_res.headers["content-range"] == f"bytes */{len(SAMPLE_PDF)}"
+
 
 def test_pdf_content_auth_missing_cross_workspace_and_traversal(tmp_path: Path) -> None:
     """Reject unauthenticated, invalid, missing, cross-workspace, and traversal requests."""

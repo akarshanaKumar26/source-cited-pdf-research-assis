@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PdfViewer } from "@/components/PdfViewer";
 import {
@@ -35,6 +35,22 @@ export function WorkspaceManager() {
     null
   );
 
+  const docsRequestSeqRef = useRef(0);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      docsRequestSeqRef.current += 1;
+    };
+  }, []);
+
   const loadWorkspaces = useCallback(async () => {
     setLoading(true);
     setErrorMessage(null);
@@ -68,13 +84,28 @@ export function WorkspaceManager() {
   }, [loadWorkspaces]);
 
   const loadDocuments = useCallback(async (workspaceId: string) => {
+    const requestId = ++docsRequestSeqRef.current;
     setDocsLoading(true);
     setDocsError(null);
     try {
       const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
       const res = await client.listDocuments(workspaceId);
+      if (
+        !mountedRef.current ||
+        requestId !== docsRequestSeqRef.current ||
+        selectedIdRef.current !== workspaceId
+      ) {
+        return;
+      }
       setDocuments(res.documents);
     } catch (err) {
+      if (
+        !mountedRef.current ||
+        requestId !== docsRequestSeqRef.current ||
+        selectedIdRef.current !== workspaceId
+      ) {
+        return;
+      }
       if (err instanceof ApiClientError) {
         setDocsError(err.message);
         setStructuredError(err.errorResponse);
@@ -84,16 +115,25 @@ export function WorkspaceManager() {
         );
       }
     } finally {
-      setDocsLoading(false);
+      if (
+        mountedRef.current &&
+        requestId === docsRequestSeqRef.current &&
+        selectedIdRef.current === workspaceId
+      ) {
+        setDocsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    docsRequestSeqRef.current += 1;
     setViewingDoc(null);
+    setDocsError(null);
     if (selectedId) {
       void loadDocuments(selectedId);
     } else {
       setDocuments([]);
+      setDocsLoading(false);
     }
   }, [selectedId, loadDocuments]);
 

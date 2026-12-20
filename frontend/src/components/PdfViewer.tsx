@@ -18,6 +18,7 @@ interface PdfViewerProps {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.5;
 const ZOOM_STEP = 0.25;
+const MAX_CANVAS_PIXELS = 16_777_216; // 16 MP cap to prevent excessive canvas allocation
 
 export function PdfViewer({
   workspaceId,
@@ -28,6 +29,7 @@ export function PdfViewer({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const renderTaskRef = useRef<RenderTask | null>(null);
+  const renderSeqRef = useRef(0);
 
   const [numPages, setNumPages] = useState(0);
   const [pageNumber, setPageNumber] = useState(1);
@@ -42,6 +44,7 @@ export function PdfViewer({
 
   const renderPage = useCallback(
     async (doc: PDFDocumentProxy, targetPage: number, scale: number) => {
+      const renderId = ++renderSeqRef.current;
       const canvas = canvasRef.current;
       if (!canvas) return;
 
@@ -53,12 +56,24 @@ export function PdfViewer({
       setRendering(true);
       try {
         const page = await doc.getPage(targetPage);
-        const viewport = page.getViewport({ scale });
-        const context = canvas.getContext("2d");
-        if (!context) return;
+        if (renderId !== renderSeqRef.current || pdfDocRef.current !== doc) {
+          return;
+        }
 
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
+        const unscaledViewport = page.getViewport({ scale: 1 });
+        const desiredPixels =
+          unscaledViewport.width * scale * (unscaledViewport.height * scale);
+        const effectiveScale =
+          desiredPixels > MAX_CANVAS_PIXELS && desiredPixels > 0
+            ? scale * Math.sqrt(MAX_CANVAS_PIXELS / desiredPixels)
+            : scale;
+
+        const viewport = page.getViewport({ scale: effectiveScale });
+        const context = canvas.getContext("2d");
+        if (!context || renderId !== renderSeqRef.current) return;
+
+        canvas.height = Math.floor(viewport.height);
+        canvas.width = Math.floor(viewport.width);
 
         const task = page.render({
           canvasContext: context,
@@ -67,6 +82,9 @@ export function PdfViewer({
         renderTaskRef.current = task;
         await task.promise;
       } catch (err) {
+        if (renderId !== renderSeqRef.current) {
+          return;
+        }
         if (
           err instanceof Error &&
           err.name === "RenderingCancelledException"
@@ -77,7 +95,9 @@ export function PdfViewer({
           err instanceof Error ? err.message : "Failed to render PDF page."
         );
       } finally {
-        setRendering(false);
+        if (renderId === renderSeqRef.current) {
+          setRendering(false);
+        }
       }
     },
     []
@@ -141,6 +161,7 @@ export function PdfViewer({
 
     return () => {
       cancelled = true;
+      renderSeqRef.current += 1;
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
         renderTaskRef.current = null;
