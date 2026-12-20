@@ -4,7 +4,9 @@ from fastapi import APIRouter
 
 from backend.app.api.v1.foundation import router as foundation_router
 from backend.app.api.v1.status import router as status_router
+from backend.app.api.v1.workspaces import router as workspaces_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(status_router)
 api_v1_router.include_router(foundation_router)
+api_v1_router.include_router(workspaces_router)

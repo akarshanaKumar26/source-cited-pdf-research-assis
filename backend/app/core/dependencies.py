@@ -11,6 +11,10 @@ from backend.app.services.intelligence_boundary import (
     UnconfiguredIntelligenceAdapter,
 )
 from backend.app.services.test_intelligence_adapter import DeterministicTestIntelligenceAdapter
+from backend.app.services.workspace_service import (
+    WorkspaceService,
+    build_sqlite_workspace_service,
+)
 
 
 def get_app_settings() -> Settings:
@@ -36,3 +40,13 @@ def get_intelligence_adapter(
             retryable=False,
         )
     return UnconfiguredIntelligenceAdapter()
+
+
+def get_workspace_service(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> WorkspaceService:
+    """Provide the SQLite-backed workspace management service."""
+    return build_sqlite_workspace_service(
+        sqlite_path=settings.local_sqlite_path,
+        storage_root=settings.local_storage_dir,
+    )

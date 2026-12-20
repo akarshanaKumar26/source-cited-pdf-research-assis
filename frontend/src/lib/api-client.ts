@@ -3,7 +3,11 @@ import type {
   AnswerResponse,
   ErrorResponse,
   QuestionRequest,
+  WorkspaceCreateRequest,
+  WorkspaceListResponse,
   WorkspacePrivacyMode,
+  WorkspaceResponse,
+  WorkspaceUpdateRequest,
 } from "@/types/contracts";
 
 export interface HealthPayload {
@@ -103,5 +107,26 @@ export function createApiClient(privacyMode: WorkspacePrivacyMode = "local_priva
         method: "POST",
         body: JSON.stringify(payload),
       }),
+    listWorkspaces: () =>
+      requestJson<WorkspaceListResponse>(baseUrl, "/api/v1/workspaces"),
+    createWorkspace: (payload: WorkspaceCreateRequest) =>
+      requestJson<WorkspaceResponse>(baseUrl, "/api/v1/workspaces", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    getWorkspace: (workspaceId: string) =>
+      requestJson<WorkspaceResponse>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`
+      ),
+    updateWorkspace: (workspaceId: string, payload: WorkspaceUpdateRequest) =>
+      requestJson<WorkspaceResponse>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        }
+      ),
   };
 }

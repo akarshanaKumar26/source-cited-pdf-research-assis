@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Source-Cited PDF Research Assistant"
     app_env: str = "development"
-    app_phase: str = "Phase 1: Product & Platform Foundation"
+    app_phase: str = "Phase 2-A: Workspace Management Foundation"
     app_version: str = "0.1.0"
     log_level: str = "INFO"
 

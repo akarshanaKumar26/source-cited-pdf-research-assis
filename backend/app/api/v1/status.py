@@ -59,6 +59,8 @@ async def get_status(
             "retrieval": CapabilityStatus(implemented=False, status="not_implemented"),
             "llm_inference": CapabilityStatus(implemented=False, status="not_implemented"),
             "claim_verification": CapabilityStatus(implemented=False, status="not_implemented"),
-            "database_persistence": CapabilityStatus(implemented=False, status="not_implemented"),
+            "database_persistence": CapabilityStatus(
+                implemented=True, status="sqlite_workspaces_operational"
+            ),
         },
     )

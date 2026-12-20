@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { ErrorBanner, LoadingBanner } from "@/components/StatusStates";
+import { WorkspaceManager } from "@/components/WorkspaceManager";
 import {
   ApiClientError,
   createApiClient,
@@ -182,6 +183,8 @@ export default function DevelopmentStatusPage() {
           </div>
         )}
       </section>
+
+      <WorkspaceManager />
     </AppShell>
   );
 }

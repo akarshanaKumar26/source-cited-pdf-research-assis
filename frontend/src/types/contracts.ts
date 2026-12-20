@@ -167,3 +167,31 @@ export interface ProcessingJob {
   started_at?: string | null;
   completed_at?: string | null;
 }
+
+export interface WorkspaceResponse {
+  contract_version: ContractVersion;
+  workspace_id: string;
+  name: string;
+  description?: string | null;
+  privacy_mode: WorkspacePrivacyMode;
+  sync_consent_granted: boolean;
+  sync_consent_timestamp?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkspaceListResponse {
+  workspaces: WorkspaceResponse[];
+  total: number;
+}
+
+export interface WorkspaceCreateRequest {
+  name: string;
+  description?: string | null;
+  privacy_mode?: WorkspacePrivacyMode;
+}
+
+export interface WorkspaceUpdateRequest {
+  name?: string;
+  description?: string | null;
+}
