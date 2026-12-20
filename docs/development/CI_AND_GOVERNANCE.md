@@ -9,13 +9,14 @@
   - Both Python jobs request `python-version: '3.12'` (minor-version resolution) and log `python --version`. Local development continues using Python `3.12.10`, so CI and local environments may use different Python 3.12 patch versions while keeping dependency lockfiles pinned.
 - **Jobs:**
   1. `repo-safety` (**Repo Safety & Hygiene**): Runs `python scripts/validation/check_repo_hygiene.py` against `git ls-files` to reject tracked `.env` files, private PDFs, model weights, `.venv`, `node_modules`, `.next`, private datasets, or Docker files (while allowing `.env.example`, `research/datasets/manifest.example.json`, lockfiles, and `.gitkeep`). *Note: This does not replace comprehensive secret scanning.*
-  2. `python-quality` (**Python Lint & Tests**): Sets up Python `'3.12'` on `ubuntu-24.04` with pip caching, installs `backend/requirements.txt` + `requirements-dev.txt` + `intelligence/requirements-phase2.lock.txt` (falling back to `requirements-phase1.lock.txt` on Phase 1 branches), runs `pip check`, provisions `tokenizer.json` when Phase 2 is present, runs `ruff check`, and executes `pytest` across `backend/tests`, `intelligence/tests`, `local_runtime/tests`, and `tests/integration`.
+  2. `python-quality` (**Python Lint & Tests**): Sets up Python `'3.12'` on `ubuntu-24.04` with pip caching, installs `backend/requirements.txt` + `requirements-dev.txt` + `scripts/validation/requirements-ci.txt` + `intelligence/requirements-phase2.lock.txt` (falling back to `requirements-phase1.lock.txt` on Phase 1 branches), runs `pip check`, provisions `tokenizer.json` when Phase 2 is present, runs `ruff check`, and executes `pytest` across `backend/tests`, `intelligence/tests`, `local_runtime/tests`, and `tests/integration`.
   3. `frontend-quality` (**Frontend Typecheck, Lint & Build**): Sets up Node.js `22` LTS on `ubuntu-24.04` with npm caching, runs `npm ci`, `npm run typecheck`, `npm run lint`, and `npm run build` in `frontend/`.
 
 ## 2. Phase 2 Tokenizer Provisioning (`scripts/validation/provision_ci_tokenizer.py`)
 
 - Downloads **only** `tokenizer.json` from `sentence-transformers/all-MiniLM-L6-v2` at pinned revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` (no PyTorch or embedding weights).
-- Verifies SHA-256 (`be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037`) and confirms `hf_hub_download(..., local_files_only=True)` resolves from the HuggingFace cache.
+- Also populates the default `main` ref in the HuggingFace cache via `hf_hub_download(..., local_files_only=False)` so fresh runners without pre-existing `refs/main` resolve `hf_hub_download(..., local_files_only=True)` in the runtime tokenizer loader.
+- Verifies SHA-256 (`be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037`) on both pinned and default lookups, confirms `local_files_only=True` resolution succeeds, and runs subsequent pytest checks with `HF_HUB_OFFLINE=1`.
 
 ## 3. Recommended Branch Protection & PR Policy
 
