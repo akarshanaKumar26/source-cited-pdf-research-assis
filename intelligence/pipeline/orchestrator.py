@@ -16,6 +16,7 @@ from intelligence.pipeline.contracts import (
     QuestionRequest,
     TextChunk,
 )
+from intelligence.pipeline.errors import ContractValidationError
 from intelligence.preprocessing.interfaces import TextNormalizer, UnimplementedTextNormalizer
 from intelligence.providers.interfaces import LLMProvider, UnimplementedLLMProvider
 from intelligence.retrieval.dense.interfaces import DenseRetriever, UnimplementedDenseRetriever
@@ -112,9 +113,15 @@ class IntelligenceOrchestrator:
         normalized, chunks = self.extract_and_chunk_document(
             pdf_path, document_id, document_version
         )
+        if not chunks:
+            return normalized, [], []
         embeddings = self.embedder.embed_texts(
             [c.text for c in chunks], self.config.embeddings
         )
+        if len(embeddings) != len(chunks):
+            raise ContractValidationError(
+                f"Embedding count mismatch: {len(embeddings)} embeddings for {len(chunks)} chunks"
+            )
         return normalized, chunks, embeddings
 
     def answer_question(self, request: QuestionRequest) -> AnswerResponse:

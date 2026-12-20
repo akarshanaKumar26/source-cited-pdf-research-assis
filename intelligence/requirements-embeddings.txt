@@ -1,0 +1,6 @@
+# Phase 3 Semantic Embedding Dependencies (CPU-only PyTorch)
+# Install with: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r intelligence/requirements-embeddings.txt
+# Kept separate from intelligence/requirements-phase2.lock.txt so ordinary CI stays lightweight.
+torch>=2.0.0
+sentence-transformers>=3.0.0
+numpy>=1.26.0
