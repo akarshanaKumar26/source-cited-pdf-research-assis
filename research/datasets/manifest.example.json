@@ -1,0 +1,14 @@
+{
+  "dataset_version": "example_synthetic_v1",
+  "description": "Template dataset manifest (synthetic placeholder only — do not commit copyrighted PDFs).",
+  "documents": [
+    {
+      "document_id": "doc_synth_001",
+      "title": "Synthetic Placeholder Document",
+      "source_type": "synthetic_fixture",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "page_count": 1
+    }
+  ],
+  "question_count": 0
+}
