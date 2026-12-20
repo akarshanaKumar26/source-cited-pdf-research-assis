@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from backend.app.schemas.contracts import AnswerResponse, ContractModel
 
@@ -42,6 +42,13 @@ class ConversationMessageCreateRequest(ContractModel):
         if not cleaned:
             raise ValueError("Message content must not be blank.")
         return cleaned
+
+    @model_validator(mode="after")
+    def validate_role_answer_payload(self) -> "ConversationMessageCreateRequest":
+        """Reject answer_payload on user messages."""
+        if self.role == "user" and self.answer_payload is not None:
+            raise ValueError("User messages must not include an answer_payload.")
+        return self
 
 
 class ConversationSummary(ContractModel):

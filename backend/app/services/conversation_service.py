@@ -26,6 +26,7 @@ from backend.app.schemas.conversation import (
     ConversationSummary,
     MessageRole,
 )
+from backend.app.schemas.validators import validate_answer_response_invariants
 
 CONVERSATION_ID_REGEX = re.compile(r"^conv_[a-zA-Z0-9_-]{8,60}$")
 
@@ -181,15 +182,32 @@ class SQLiteConversationService:
         conversation_id: str,
         payload: ConversationMessageCreateRequest,
     ) -> ConversationMessageResponse:
+        if payload.role == "user" and payload.answer_payload is not None:
+            raise ValidationPlatformError(
+                "User messages must not include an answer_payload.",
+                error_code="INVALID_MESSAGE_PAYLOAD",
+            )
         now = datetime.now(UTC)
         message_id = f"msg_{secrets.token_hex(12)}"
-        payload_json = (
-            json.dumps(payload.answer_payload.to_contract_dict())
-            if payload.answer_payload is not None
-            else None
-        )
         with self._session_factory() as session:
             conv = self._require_workspace_conversation(session, workspace_id, conversation_id)
+            if payload.answer_payload is not None:
+                if payload.answer_payload.workspace_id != conv.workspace_id:
+                    raise ValidationPlatformError(
+                        "Answer payload workspace_id does not match conversation workspace.",
+                        error_code="ANSWER_WORKSPACE_MISMATCH",
+                    )
+                validate_answer_response_invariants(
+                    payload.answer_payload,
+                    authorized_evidence_ids={
+                        citation.evidence.evidence_id for citation in payload.answer_payload.citations
+                    },
+                )
+            payload_json = (
+                json.dumps(payload.answer_payload.to_contract_dict())
+                if payload.answer_payload is not None
+                else None
+            )
             msg = ConversationMessageRecord(
                 message_id=message_id,
                 conversation_id=conv.conversation_id,

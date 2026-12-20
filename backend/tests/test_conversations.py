@@ -1,5 +1,6 @@
 """Focused tests for P2-D-1 SQLite conversation and message persistence."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -7,9 +8,15 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.app.core.errors import NotFoundPlatformError, PlatformError, ValidationPlatformError
+from backend.app.core.errors import (
+    NotFoundPlatformError,
+    PlatformError,
+    PrivacyBoundaryError,
+    ValidationPlatformError,
+)
 from backend.app.database.session import get_sqlite_session_factory
 from backend.app.models.conversation import ConversationMessageRecord
+from backend.app.models.workspace import WorkspaceRecord
 from backend.app.schemas.contracts import (
     AnswerResponse,
     LatencyMs,
@@ -230,3 +237,123 @@ def test_transaction_rollback_and_unique_ids(
     monkeypatch.undo()
     detail = conv_service.get_conversation(ws.workspace_id, conv.conversation_id)
     assert len(detail.messages) == 5
+
+
+def test_user_message_with_answer_payload_rejected(tmp_path: Path) -> None:
+    """Reject answer_payload on user messages at both schema and service layers."""
+    ws_service, conv_service, _ = _setup_services(tmp_path)
+    ws = ws_service.create_workspace(WorkspaceCreateRequest(name="Payload Guard WS"))
+    conv = conv_service.create_conversation(
+        ws.workspace_id,
+        ConversationCreateRequest(title="Guardrail Conv"),
+    )
+    ans_payload = _sample_answer(ws.workspace_id)
+
+    with pytest.raises(PydanticValidationError):
+        ConversationMessageCreateRequest(
+            role="user",
+            content="User should not carry answer payload",
+            answer_payload=ans_payload,
+        )
+
+    bypassed_req = ConversationMessageCreateRequest.model_construct(
+        role="user",
+        content="Bypassed user payload",
+        answer_payload=ans_payload,
+    )
+    with pytest.raises(ValidationPlatformError) as exc_info:
+        conv_service.add_message(ws.workspace_id, conv.conversation_id, bypassed_req)
+    assert exc_info.value.error_code == "INVALID_MESSAGE_PAYLOAD"
+
+    detail = conv_service.get_conversation(ws.workspace_id, conv.conversation_id)
+    assert detail.messages == []
+    assert detail.updated_at == conv.updated_at
+
+
+def test_assistant_answer_payload_workspace_mismatch_and_invariant_rejected(tmp_path: Path) -> None:
+    """Reject mismatched workspace_id and invalid AnswerResponse invariants before persistence."""
+    ws_service, conv_service, _ = _setup_services(tmp_path)
+    ws_a = ws_service.create_workspace(WorkspaceCreateRequest(name="Workspace A"))
+    ws_b = ws_service.create_workspace(WorkspaceCreateRequest(name="Workspace B"))
+    conv_a = conv_service.create_conversation(
+        ws_a.workspace_id,
+        ConversationCreateRequest(title="Workspace A Conv"),
+    )
+
+    mismatched_payload = _sample_answer(ws_b.workspace_id)
+    with pytest.raises(ValidationPlatformError) as mismatch_exc:
+        conv_service.add_message(
+            ws_a.workspace_id,
+            conv_a.conversation_id,
+            ConversationMessageCreateRequest(
+                role="assistant",
+                content="Cross-workspace payload",
+                answer_payload=mismatched_payload,
+            ),
+        )
+    assert mismatch_exc.value.error_code == "ANSWER_WORKSPACE_MISMATCH"
+
+    invalid_invariant_payload = _sample_answer(ws_a.workspace_id).model_copy(
+        update={"abstained": False}
+    )
+    with pytest.raises(ValidationPlatformError) as invariant_exc:
+        conv_service.add_message(
+            ws_a.workspace_id,
+            conv_a.conversation_id,
+            ConversationMessageCreateRequest(
+                role="assistant",
+                content="Invalid invariant payload",
+                answer_payload=invalid_invariant_payload,
+            ),
+        )
+    assert invariant_exc.value.error_code == "INVALID_ANSWER_INVARIANT"
+
+    detail_after_reject = conv_service.get_conversation(ws_a.workspace_id, conv_a.conversation_id)
+    assert detail_after_reject.messages == []
+    assert detail_after_reject.updated_at == conv_a.updated_at
+
+    valid_payload = _sample_answer(ws_a.workspace_id)
+    saved = conv_service.add_message(
+        ws_a.workspace_id,
+        conv_a.conversation_id,
+        ConversationMessageCreateRequest(
+            role="assistant",
+            content="Valid abstained response",
+            answer_payload=valid_payload,
+        ),
+    )
+    assert saved.answer_payload is not None
+    assert saved.answer_payload.workspace_id == ws_a.workspace_id
+    assert saved.answer_payload.abstained is True
+
+
+def test_cloud_synced_workspace_rejected_for_conversations(tmp_path: Path) -> None:
+    """Reject cloud_synced workspaces with 403 CLOUD_SYNC_NOT_ENABLED."""
+    _, conv_service, db_path = _setup_services(tmp_path)
+    session_factory = get_sqlite_session_factory(db_path)
+    now = datetime.now(UTC)
+    cloud_ws_id = "ws_cloudsync_01"
+    with session_factory() as session:
+        session.add(
+            WorkspaceRecord(
+                workspace_id=cloud_ws_id,
+                name="Cloud Synced WS",
+                privacy_mode="cloud_synced",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        session.commit()
+
+    with pytest.raises(PrivacyBoundaryError) as exc_info:
+        conv_service.create_conversation(
+            cloud_ws_id,
+            ConversationCreateRequest(title="Blocked Cloud Conv"),
+        )
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.error_code == "CLOUD_SYNC_NOT_ENABLED"
+
+    with pytest.raises(PrivacyBoundaryError) as list_exc:
+        conv_service.list_conversations(cloud_ws_id)
+    assert list_exc.value.status_code == 403
+    assert list_exc.value.error_code == "CLOUD_SYNC_NOT_ENABLED"
