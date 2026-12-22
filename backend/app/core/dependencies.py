@@ -7,6 +7,10 @@ from fastapi import Depends, Header
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.errors import PlatformError, ProviderUnavailableError
 from backend.app.core.session import LocalSession, LocalSessionStore, get_local_session_store
+from backend.app.services.conversation_service import (
+    SQLiteConversationService,
+    build_sqlite_conversation_service,
+)
 from backend.app.services.document_service import (
     SQLiteDocumentService,
     build_sqlite_document_service,
@@ -98,3 +102,10 @@ def get_document_service(
         storage_root=settings.local_storage_dir,
         max_upload_size_bytes=settings.max_upload_size_bytes,
     )
+
+
+def get_conversation_service(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> SQLiteConversationService:
+    """Provide the SQLite-backed workspace-scoped conversation service."""
+    return build_sqlite_conversation_service(sqlite_path=settings.local_sqlite_path)
