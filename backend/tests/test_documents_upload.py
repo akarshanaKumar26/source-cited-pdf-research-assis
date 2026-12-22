@@ -467,3 +467,44 @@ def test_job_status_stage_and_error_consistency(tmp_path: Path) -> None:
     DOC_VALIDATOR.validate(doc)
     assert doc["processing_state"] == "failed"
     assert doc["error_message"] == "Corrupt PDF stream."
+
+
+def test_internal_workspace_symlink_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject a symlinked documents directory even when its target stays inside the workspace."""
+    client = _make_client(tmp_path)
+    headers, ws_id = _auth_and_workspace(client)
+    ws_dir = resolve_workspace_storage_root(tmp_path / "storage", ws_id)
+    internal_target = ws_dir / "internal_target"
+    internal_target.mkdir()
+    docs_link = ws_dir / "documents"
+
+    try:
+        os.symlink(internal_target, docs_link, target_is_directory=True)
+    except OSError:
+        docs_link.mkdir(exist_ok=True)
+        orig_is_symlink = Path.is_symlink
+        orig_resolve = Path.resolve
+
+        def _fake_is_symlink(self: Path) -> bool:
+            if self == docs_link:
+                return True
+            return orig_is_symlink(self)
+
+        def _fake_resolve(self: Path, strict: bool = False) -> Path:
+            if self == docs_link:
+                return orig_resolve(internal_target, strict=strict)
+            return orig_resolve(self, strict=strict)
+
+        monkeypatch.setattr(Path, "is_symlink", _fake_is_symlink)
+        monkeypatch.setattr(Path, "resolve", _fake_resolve)
+
+    res = client.post(
+        f"/api/v1/workspaces/{ws_id}/documents",
+        headers=headers,
+        files={"file": ("internal_sym.pdf", SAMPLE_PDF, "application/pdf")},
+    )
+    assert res.status_code == 422
+    assert res.json()["error_code"] == "SYMLINK_ESCAPE_DETECTED"
+    ERR_VALIDATOR.validate(res.json())

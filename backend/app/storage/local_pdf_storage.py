@@ -42,7 +42,9 @@ def resolve_workspace_documents_dir(storage_root: str | Path, workspace_id: str)
     """Resolve and validate the isolated documents directory for a workspace."""
     workspace_dir = resolve_workspace_storage_root(storage_root, workspace_id)
     _assert_no_symlink(workspace_dir)
-    docs_dir = (workspace_dir / "documents").resolve()
+    raw_docs_dir = workspace_dir / "documents"
+    _assert_no_symlink(raw_docs_dir)
+    docs_dir = raw_docs_dir.resolve()
     if not docs_dir.is_relative_to(workspace_dir) or docs_dir == workspace_dir:
         raise ValidationPlatformError(
             "Document storage path escapes workspace root.",
