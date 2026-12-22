@@ -1,0 +1,3 @@
+# Pinned CI tooling dependencies for scripts/validation/provision_ci_tokenizer.py
+# Kept independent of intelligence phase lockfiles so CI validation works on both Phase 1 and Phase 2.
+huggingface-hub==2.8.0

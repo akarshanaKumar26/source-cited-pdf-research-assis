@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-safety:
+    name: Repo Safety & Hygiene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Inspect tracked files for prohibited artifacts
+        run: |
+          python --version
+          python scripts/validation/check_repo_hygiene.py
+
+  python-quality:
+    name: Python Lint & Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: "pip"
+          cache-dependency-path: |
+            backend/requirements.txt
+            requirements-dev.txt
+            scripts/validation/requirements-ci.txt
+            intelligence/requirements-phase*.lock.txt
+
+      - name: Install Python dependencies (Phase 1 & Phase 2 compatible)
+        run: |
+          python --version
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt -r requirements-dev.txt -r scripts/validation/requirements-ci.txt
+          if [ -f intelligence/requirements-phase2.lock.txt ]; then
+            python -m pip install -r intelligence/requirements-phase2.lock.txt
+          elif [ -f intelligence/requirements-phase1.lock.txt ]; then
+            python -m pip install -r intelligence/requirements-phase1.lock.txt
+          fi
+          python -m pip check
+
+      - name: Provision pinned MiniLM tokenizer.json (when Phase 2 tests present)
+        if: hashFiles('intelligence/requirements-phase2.lock.txt') != ''
+        run: python scripts/validation/provision_ci_tokenizer.py
+
+      - name: Run Ruff lint
+        run: ruff check backend intelligence research local_runtime worker tests
+
+      - name: Run integrated pytest suite
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: pytest backend/tests intelligence/tests local_runtime/tests tests/integration -v
+
+  frontend-quality:
+    name: Frontend Typecheck, Lint & Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Next.js production build
+        run: npm run build
