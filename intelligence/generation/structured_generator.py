@@ -85,6 +85,7 @@ class OllamaAnswerGenerator:
         *,
         authorization_scope: RetrievalAuthorizationScope | None = None,
         context_builder: EvidenceContextBuilder | None = None,
+        system_prompt_override: str | None = None,
     ) -> tuple[StructuredAnswerDraft, list[GeneratedClaim]]:
         """Build bounded context, invoke LLM with JSON schema, validate, and return claims."""
         if not isinstance(question_text, str) or not question_text.strip():
@@ -127,6 +128,7 @@ class OllamaAnswerGenerator:
                 question_text=question_text,
                 evidence_text_block=built.evidence_text_block,
                 repair_feedback=feedback,
+                system_prompt_override=system_prompt_override,
             )
             if isinstance(self._provider, OllamaLLMProvider):
                 raw_text = self._provider.generate_structured(
