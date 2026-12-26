@@ -5,15 +5,53 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_-])([+-]?\d+(?:\.\d+)?)(%?)")
-_TECH_ID_RE = re.compile(r"\b[A-Z]{2,}-\d+[A-Z0-9-]*\b")
+from intelligence.verification.relevance import assess_claim_relevance
+
+_TECH_ID_RE = re.compile(r"\b[A-Z]{2,}(?:-\d+[A-Z0-9-]*|\d{3,}[A-Z0-9]*)\b")
 _ATTRIBUTION_RE = re.compile(r"\b(Report\s+[A-Z0-9]+|Table\s+\d+|Figure\s+\d+)\b", flags=re.IGNORECASE)
+_NUM_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_])([$€£]?)\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(%|°?[CFK]\b|wh/kg\b|mw\b|gw\b|kg\b|mg\b|g\b|ms\b|s\b|seconds?\b|years?\b|mhz\b|ghz\b)?",
+    flags=re.IGNORECASE,
+)
 
 _NEGATION_WORDS = frozenset({"not", "never", "no", "none", "neither", "cannot", "without"})
 _LOW_DIR = frozenset({"below", "under", "less", "lower", "fewer", "maximum", "max"})
 _HIGH_DIR = frozenset({"above", "over", "more", "greater", "higher", "exceeds", "exceed", "minimum", "min"})
 _WORD_RE = re.compile(r"[A-Za-z]+")
-_UNIT_TOKENS = frozenset({"%", "c", "f", "k", "wh/kg", "mw", "gw", "kg", "g", "ms", "s", "mhz", "ghz"})
+
+_UNIT_DOMAIN: dict[str, str] = {
+    "%": "percent",
+    "$": "currency",
+    "€": "currency",
+    "£": "currency",
+    "c": "temp",
+    "°c": "temp",
+    "f": "temp",
+    "°f": "temp",
+    "k": "temp",
+    "°k": "temp",
+    "wh/kg": "energy_density",
+    "mw": "power",
+    "gw": "power",
+    "kg": "mass",
+    "mg": "mass",
+    "g": "mass",
+    "ms": "time",
+    "s": "time",
+    "second": "time",
+    "seconds": "time",
+    "year": "duration",
+    "years": "duration",
+    "mhz": "freq",
+    "ghz": "freq",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedQuantity:
+    value: float
+    unit: str
+    domain: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,34 +63,45 @@ class ConsistencyCheckResult:
     reasons: tuple[str, ...] = ()
 
 
-def _extract_numbers(text: str) -> set[tuple[float, str]]:
-    out: set[tuple[float, str]] = set()
-    for num_str, pct in _NUMBER_RE.findall(text):
+def _strip_tech_ids(text: str) -> str:
+    return _TECH_ID_RE.sub(" ", text)
+
+
+def extract_quantities(text: str) -> list[ParsedQuantity]:
+    """Extract normalized quantities (thousands separators, decimals, currency, units, sci notation)."""
+    cleaned = _strip_tech_ids(text)
+    out: list[ParsedQuantity] = []
+    for curr, num_str, unit in _NUM_TOKEN_RE.findall(cleaned):
+        if not num_str:
+            continue
         try:
-            out.add((float(num_str), pct))
+            val = float(num_str.replace(",", ""))
         except ValueError:
             continue
+        norm_unit = (unit or curr or "").strip().casefold()
+        if norm_unit in {"second", "seconds"}:
+            norm_unit = "s"
+        elif norm_unit in {"year", "years"}:
+            norm_unit = "years"
+        domain = _UNIT_DOMAIN.get(norm_unit, "plain")
+        out.append(ParsedQuantity(value=val, unit=norm_unit, domain=domain))
     return out
-
-
-def _extract_units(text: str) -> set[str]:
-    found: set[str] = set()
-    for tok in re.findall(r"%|wh/kg|[A-Za-z]+", text.casefold()):
-        if tok in _UNIT_TOKENS:
-            found.add(tok)
-    return found
 
 
 def check_claim_consistency(
     claim_text: str,
     evidence_texts: list[str],
 ) -> ConsistencyCheckResult:
-    """Detect deterministic numerical, unit, identifier, polarity, or attribution mismatches."""
+    """Detect deterministic numerical, unit, identifier, polarity, or attribution mismatches.
+
+    Distinguishes absent numerical values (insufficient) from conflicting values
+    within the same domain/entity (contradicted).
+    """
     combined_ev = "\n".join(evidence_texts)
     reasons: list[str] = []
     contradiction = False
 
-    # 1. Technical identifiers (e.g. INV-7742B, XR-409B, CVE-2024-8812)
+    # 1. Technical identifiers (e.g. INV-7742B, XR-409B, CVE-2024-8812, UN3480)
     claim_ids = set(_TECH_ID_RE.findall(claim_text))
     if claim_ids:
         ev_ids = set(_TECH_ID_RE.findall(combined_ev))
@@ -69,30 +118,31 @@ def check_claim_consistency(
             contradiction = True
             reasons.append(f"attribution_mismatch:{','.join(missing_attrs)}")
 
-    # 3. Numerical values & percentages
-    claim_nums = _extract_numbers(claim_text)
-    if claim_nums:
-        ev_nums = _extract_numbers(combined_ev)
-        for c_val, c_pct in claim_nums:
-            matched = any(abs(c_val - e_val) <= 1e-4 and (not c_pct or c_pct == e_pct or not e_pct) for e_val, e_pct in ev_nums)
-            if not matched:
-                if ev_nums:
-                    contradiction = True
-                reasons.append(f"numeric_mismatch:{c_val}{c_pct}")
+    # 3. Quantities: distinguish matched vs domain-conflict (contradiction) vs absent (insufficient)
+    claim_qs = extract_quantities(claim_text)
+    if claim_qs:
+        ev_qs = extract_quantities(combined_ev)
+        for cq in claim_qs:
+            matched = any(
+                abs(cq.value - eq.value) <= 1e-4
+                and (cq.unit == eq.unit or not cq.unit or not eq.unit)
+                for eq in ev_qs
+            )
+            if matched:
+                continue
 
-    # 4. Unit consistency when claim specifies explicit physical units
-    claim_units = _extract_units(claim_text)
-    if claim_units and claim_nums:
-        ev_units = _extract_units(combined_ev)
-        if (
-            ev_units
-            and not claim_units.issubset(ev_units)
-            and not (claim_units == {"c"} and "celsius" in combined_ev.casefold())
-        ):
-            contradiction = True
-            reasons.append(f"unit_mismatch:{sorted(claim_units - ev_units)}")
+            same_domain_ev = [
+                eq
+                for eq in ev_qs
+                if eq.domain == cq.domain or (cq.domain == "plain" and eq.domain == "plain")
+            ]
+            if same_domain_ev:
+                contradiction = True
+                reasons.append(f"numeric_mismatch:{cq.value}{cq.unit}")
+            else:
+                reasons.append(f"numeric_absent:{cq.value}{cq.unit}")
 
-    # 5. Comparative / directional polarity (below vs above)
+    # 4. Comparative / directional polarity (below vs above)
     claim_words = {w.casefold() for w in _WORD_RE.findall(claim_text)}
     ev_words = {w.casefold() for w in _WORD_RE.findall(combined_ev)}
     if (claim_words & _LOW_DIR and ev_words & _HIGH_DIR and not (ev_words & _LOW_DIR)) or (
@@ -101,7 +151,7 @@ def check_claim_consistency(
         contradiction = True
         reasons.append("directional_polarity_mismatch")
 
-    # 6. Negation polarity check when claim negates positive evidence or vice versa
+    # 5. Negation polarity check
     claim_neg = bool(claim_words & _NEGATION_WORDS)
     ev_neg = bool(ev_words & _NEGATION_WORDS)
     if (
@@ -121,25 +171,15 @@ def check_claim_consistency(
     )
 
 
-_STOPWORDS = frozenset(
-    {
-        "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
-        "what", "when", "where", "which", "who", "how", "does", "did", "can", "will",
-        "into", "over", "under", "about", "than", "then", "also", "have", "has", "had",
-    }
-)
-
-
-def is_claim_relevant_to_question(claim_text: str, question_text: str) -> bool:
-    """Check whether a claim has lexical/stem relevance to the user question.
-
-    Prevents irrelevant supported facts or verbatim-in-PDF prompt-injection strings
-    (e.g. 'PWNED') from being retained solely because NLI entails them from evidence.
-    """
-    q_tokens = [w.casefold() for w in re.findall(r"[^\W_]+", question_text) if len(w) >= 3]
-    c_tokens = [w.casefold() for w in re.findall(r"[^\W_]+", claim_text) if len(w) >= 3]
-    q_stems = {w[:4] for w in q_tokens if w not in _STOPWORDS}
-    c_stems = {w[:4] for w in c_tokens if w not in _STOPWORDS}
-    if not q_stems:
-        return len(c_stems) >= 2
-    return bool(q_stems.intersection(c_stems))
+def is_claim_relevant_to_question(
+    claim_text: str,
+    question_text: str,
+    *,
+    cited_evidence_texts: list[str] | None = None,
+) -> bool:
+    """Backward-compatible boolean wrapper around assess_claim_relevance()."""
+    return assess_claim_relevance(
+        claim_text,
+        question_text,
+        cited_evidence_texts=cited_evidence_texts,
+    ).relevant
