@@ -1,26 +1,63 @@
 """Public orchestration boundary for document ingestion and QA execution."""
 
+import time
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from intelligence.abstention.interfaces import SelectiveAnswerer, UnimplementedSelectiveAnswerer
 from intelligence.chunking.interfaces import PageAwareChunker, UnimplementedPageAwareChunker
 from intelligence.citations.interfaces import CitationResolver, UnimplementedCitationResolver
+from intelligence.citations.resolver import DeterministicCitationResolver
 from intelligence.config.settings import IntelligenceConfig
 from intelligence.embeddings.interfaces import EmbeddingProvider, UnimplementedEmbeddingProvider
 from intelligence.generation.interfaces import AnswerGenerator, UnimplementedAnswerGenerator
+from intelligence.generation.prompts import PROMPT_VERSION
+from intelligence.generation.structured_generator import OllamaAnswerGenerator
 from intelligence.ingestion.interfaces import PDFExtractor, UnimplementedPDFExtractor
 from intelligence.pipeline.contracts import (
     AnswerResponse,
+    CitationReference,
+    GeneratedClaim,
     PageExtraction,
     QuestionRequest,
+    RetrievalMethod,
+    RetrievedEvidence,
     TextChunk,
 )
-from intelligence.pipeline.errors import ContractValidationError
+from intelligence.pipeline.errors import ContractValidationError, InvalidEvidenceReferenceError
 from intelligence.preprocessing.interfaces import TextNormalizer, UnimplementedTextNormalizer
 from intelligence.providers.interfaces import LLMProvider, UnimplementedLLMProvider
+from intelligence.retrieval.dense.authorization import RetrievalAuthorizationScope
+from intelligence.retrieval.dense.faiss_retriever import FaissDenseRetriever
 from intelligence.retrieval.dense.interfaces import DenseRetriever, UnimplementedDenseRetriever
+from intelligence.retrieval.fusion.interfaces import (
+    HybridFusionRetriever,
+    UnimplementedHybridFusionRetriever,
+)
+from intelligence.retrieval.fusion.rrf_retriever import RRFHybridRetriever
+from intelligence.retrieval.sparse.bm25_retriever import BM25SparseRetriever
+from intelligence.retrieval.sparse.interfaces import SparseRetriever, UnimplementedSparseRetriever
 from intelligence.verification.interfaces import ClaimVerifier, UnimplementedClaimVerifier
+
+
+class DraftAnswerResult(BaseModel):
+    """Explicitly unverified experimental draft-generation output (pre-verification)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query_id: str
+    retrieval_mode: RetrievalMethod
+    retrieved_evidence: list[RetrievedEvidence]
+    answer_text: str
+    insufficient_evidence: bool
+    generated_claims: list[GeneratedClaim]
+    citations: list[CitationReference]
+    model_id: str
+    prompt_version: str = PROMPT_VERSION
+    latency_ms: float = Field(ge=0.0)
+    verified: Literal[False] = False
 
 
 @runtime_checkable
@@ -74,6 +111,8 @@ class IntelligenceOrchestrator:
         chunker: PageAwareChunker | None = None,
         embedder: EmbeddingProvider | None = None,
         retriever: DenseRetriever | None = None,
+        sparse_retriever: SparseRetriever | None = None,
+        hybrid_retriever: HybridFusionRetriever | None = None,
         provider: LLMProvider | None = None,
         generator: AnswerGenerator | None = None,
         verifier: ClaimVerifier | None = None,
@@ -86,6 +125,8 @@ class IntelligenceOrchestrator:
         self.chunker = chunker or UnimplementedPageAwareChunker()
         self.embedder = embedder or UnimplementedEmbeddingProvider()
         self.retriever = retriever or UnimplementedDenseRetriever()
+        self.sparse_retriever = sparse_retriever or UnimplementedSparseRetriever()
+        self.hybrid_retriever = hybrid_retriever or UnimplementedHybridFusionRetriever()
         self.provider = provider or UnimplementedLLMProvider()
         self.generator = generator or UnimplementedAnswerGenerator()
         self.verifier = verifier or UnimplementedClaimVerifier()
@@ -151,4 +192,132 @@ class IntelligenceOrchestrator:
             "Full AnswerResponse assembly is deferred until Phases 4-5; "
             f"received outcome={outcome}, abstained={abstained}, reason={reason}, "
             f"raw_len={len(raw_text)}, citations={len(citations)}."
+        )
+
+    def generate_draft_answer(
+        self,
+        *,
+        query_id: str,
+        question_text: str,
+        authorization_scope: RetrievalAuthorizationScope | None,
+        requested_document_ids: list[str] | None = None,
+        retrieval_mode: RetrievalMethod | None = None,
+        top_k: int | None = None,
+    ) -> DraftAnswerResult:
+        """Experimental unverified source-cited draft RAG path (no verification/abstention)."""
+        if authorization_scope is None:
+            raise InvalidEvidenceReferenceError(
+                "Missing retrieval authorization scope (fail-closed)."
+            )
+        if not query_id or not query_id.strip():
+            raise ContractValidationError("query_id must be non-empty")
+        if not isinstance(question_text, str) or not question_text.strip():
+            raise ContractValidationError("question_text must be non-empty")
+
+        t0 = time.perf_counter()
+        eff_mode: RetrievalMethod = retrieval_mode or self.config.retrieval.method
+        eff_top_k = top_k if top_k is not None else self.config.retrieval.top_k
+
+        if not authorization_scope.narrow_document_ids(requested_document_ids):
+            return DraftAnswerResult(
+                query_id=query_id,
+                retrieval_mode=eff_mode,
+                retrieved_evidence=[],
+                answer_text="No authorized documents available for this query.",
+                insufficient_evidence=True,
+                generated_claims=[],
+                citations=[],
+                model_id=self.config.model_provider.generator_model_id,
+                latency_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        if eff_mode == "dense":
+            if isinstance(self.retriever, FaissDenseRetriever):
+                hits = self.retriever.retrieve_authorized(
+                    query_id=query_id,
+                    query_text=question_text,
+                    top_k=eff_top_k,
+                    authorization_scope=authorization_scope,
+                    requested_document_ids=requested_document_ids,
+                )
+            else:
+                hits = self.retriever.retrieve(
+                    query_id=query_id,
+                    query_text=question_text,
+                    top_k=eff_top_k,
+                    document_ids=list(
+                        authorization_scope.narrow_document_ids(requested_document_ids)
+                    ),
+                )
+        elif eff_mode == "sparse":
+            if isinstance(self.sparse_retriever, BM25SparseRetriever):
+                hits = self.sparse_retriever.retrieve_authorized(
+                    query_id=query_id,
+                    query_text=question_text,
+                    top_k=eff_top_k,
+                    authorization_scope=authorization_scope,
+                    requested_document_ids=requested_document_ids,
+                )
+            else:
+                hits = self.sparse_retriever.retrieve(
+                    query_id=query_id,
+                    query_text=question_text,
+                    top_k=eff_top_k,
+                    document_ids=list(
+                        authorization_scope.narrow_document_ids(requested_document_ids)
+                    ),
+                )
+        elif eff_mode == "hybrid_rrf":
+            if isinstance(self.hybrid_retriever, RRFHybridRetriever):
+                hits = self.hybrid_retriever.retrieve_authorized(
+                    query_id=query_id,
+                    query_text=question_text,
+                    top_k=eff_top_k,
+                    authorization_scope=authorization_scope,
+                    requested_document_ids=requested_document_ids,
+                )
+            else:
+                raise ContractValidationError(
+                    "hybrid_rrf mode requires RRFHybridRetriever"
+                )
+        else:
+            raise ContractValidationError(f"Unsupported retrieval_mode: {eff_mode}")
+
+        if isinstance(self.generator, OllamaAnswerGenerator):
+            draft, claims = self.generator.generate_draft(
+                question_text=question_text,
+                evidence=hits,
+                config=self.config.model_provider,
+                authorization_scope=authorization_scope,
+            )
+            answer_text = draft.answer_text
+            insufficient = draft.insufficient_evidence
+        else:
+            answer_text, claims = self.generator.generate_claims(
+                question_text=question_text,
+                evidence=hits,
+                config=self.config.model_provider,
+            )
+            insufficient = len(claims) == 0
+
+        evidence_by_id = {h.evidence.evidence_id: h.evidence for h in hits}
+        if isinstance(self.citation_resolver, DeterministicCitationResolver):
+            citations = self.citation_resolver.resolve_citations(
+                claims,
+                evidence_by_id,
+                authorization_scope=authorization_scope,
+            )
+        else:
+            citations = self.citation_resolver.resolve_citations(claims, evidence_by_id)
+
+        return DraftAnswerResult(
+            query_id=query_id,
+            retrieval_mode=eff_mode,
+            retrieved_evidence=hits,
+            answer_text=answer_text,
+            insufficient_evidence=insufficient,
+            generated_claims=claims,
+            citations=citations,
+            model_id=self.config.model_provider.generator_model_id,
+            latency_ms=(time.perf_counter() - t0) * 1000.0,
         )
