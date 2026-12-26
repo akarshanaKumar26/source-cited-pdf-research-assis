@@ -1,0 +1,55 @@
+{
+  "corpus_id": "synthetic_corpus_example_v1",
+  "corpus_version": "1.0.0",
+  "seed": 42,
+  "documents": [
+    {
+      "candidate": {
+        "document_id": "doc_synth_corp_1",
+        "document_family_id": "fam_synth_1",
+        "document_version": 1,
+        "title": "Synthetic Public Domain Technical Report",
+        "author_or_org": "Synthetic Standards Body",
+        "publication_year": 2025,
+        "publisher": "SyntheticGov",
+        "domain": "energy_engineering",
+        "language": "en",
+        "landing_page_url": "https://example.org/reports/1",
+        "pdf_url": "https://example.org/reports/1.pdf",
+        "access_date": "2026-12-26",
+        "license_id": "CC-BY-4.0",
+        "license_evidence_url": "https://creativecommons.org/licenses/by/4.0/",
+        "license_notice": "Distributed under CC BY 4.0.",
+        "attribution_requirements": "Cite SyntheticGov 2025.",
+        "redistribution_status": "permitted",
+        "third_party_concerns": "none_identified",
+        "eligibility_status": "eligible",
+        "eligibility_justification": "Synthetic tracked example.",
+        "suitability_tags": ["direct_factual", "numerical"],
+        "multi_doc_group": null
+      },
+      "local_rel_path": "research/datasets/pdfs/doc_synth_corp_1.pdf",
+      "file_size_bytes": 1024,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "normalized_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "quality": {
+        "valid_pdf": true,
+        "encrypted": false,
+        "page_count": 2,
+        "usable_text_pages": 2,
+        "empty_pages": 0,
+        "suspected_scanned_pages": 0,
+        "normalized_char_count": 1200,
+        "garbled_ratio": 0.0,
+        "has_numbers": true,
+        "has_units": true,
+        "extraction_error": null,
+        "quality_eligible": true,
+        "exclusion_reason": null
+      },
+      "provisional_split": "held_out",
+      "final_eligible": true,
+      "exclusion_reason": null
+    }
+  ]
+}
