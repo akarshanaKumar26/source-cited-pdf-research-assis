@@ -15,14 +15,22 @@ _PER_ITEM_OVERHEAD_TOKENS = 48
 
 
 def estimate_qwen_tokens(text: str) -> int:
-    """Conservative character-based token estimate for Qwen3 context budgeting.
+    """Conservative token budget heuristic for Qwen3 context packing.
 
-    Note: This is an intentional conservative heuristic (~3 chars/token) rather than
-    MiniLM WordPiece token counts; exact Qwen tokenizer counts are not assumed.
+    Accounts for multilingual (non-ASCII) and punctuation-heavy text where BPE
+    tokenizers can emit ~1 token per character, rather than assuming a fixed
+    3-chars-per-token ratio or MiniLM WordPiece counts. This remains a
+    conservative heuristic rather than an exact Qwen tokenizer bound.
     """
     if not text:
         return 0
-    return max(1, math.ceil(len(text) / 3.0))
+    non_ascii_or_punct = sum(
+        1 for ch in text if ord(ch) > 127 or (not ch.isalnum() and not ch.isspace())
+    )
+    ascii_alnum = sum(1 for ch in text if ord(ch) <= 127 and ch.isalnum())
+    spaces = sum(1 for ch in text if ch.isspace())
+    detailed = non_ascii_or_punct + math.ceil((ascii_alnum + spaces) / 2.5)
+    return max(1, math.ceil(len(text) / 2.0), detailed)
 
 
 def _sanitize_untrusted_text(text: str) -> str:

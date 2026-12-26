@@ -184,7 +184,7 @@ def test_context_builder_budget_escaping_and_authorization() -> None:
     h2 = _make_hit(chunk=c2_oversized, rank=2)
     h1 = _make_hit(chunk=c1, rank=1)
 
-    builder = EvidenceContextBuilder(max_context_tokens=600, output_reserve_tokens=128)
+    builder = EvidenceContextBuilder(max_context_tokens=800, output_reserve_tokens=128)
     built = builder.build(
         question_text="What is fact one?",
         retrieved_evidence=[h2, h1],
