@@ -293,7 +293,7 @@ def test_p6_i7_f_regression_numeric_relevance_attribution_and_abbreviations() ->
     # 1. Thousands separators, currency, sci notation, and absent vs conflicting numbers
     qs = extract_quantities("Unit price is $14,500 and mass is 9.11e-31 kg for INV-7742B.")
     assert [(q.value, q.unit, q.domain) for q in qs] == [
-        (14500.0, "$", "currency"),
+        (14500.0, "$", "currency_usd"),
         (9.11e-31, "kg", "mass"),
     ]
     absent_price = check_claim_consistency(

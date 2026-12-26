@@ -1,4 +1,4 @@
-"""Deterministic numerical, unit, negation, identifier, and attribution consistency checks."""
+"""Deterministic dimension-aware numerical, unit, negation, identifier, and attribution consistency checks."""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from intelligence.verification.relevance import assess_claim_relevance
 _TECH_ID_RE = re.compile(r"\b[A-Z]{2,}(?:-\d+[A-Z0-9-]*|\d{3,}[A-Z0-9]*)\b")
 _ATTRIBUTION_RE = re.compile(r"\b(Report\s+[A-Z0-9]+|Table\s+\d+|Figure\s+\d+)\b", flags=re.IGNORECASE)
 _NUM_TOKEN_RE = re.compile(
-    r"(?<![A-Za-z0-9_])([$€£]?)\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(%|°?[CFK]\b|wh/kg\b|mw\b|gw\b|kg\b|mg\b|g\b|ms\b|s\b|seconds?\b|years?\b|mhz\b|ghz\b)?",
-    flags=re.IGNORECASE,
+    r"(?<![A-Za-z0-9_])"
+    r"([$€£]|USD|EUR|GBP)?"
+    r"\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)"
+    r"\s*(%|°?[CFK]\b|Wh/kg\b|wh/kg\b|MPa\b|kPa\b|Pa\b|bar\b|mm\b|cm\b|km\b|m\b|mg\b|kg\b|g\b|mW\b|kW\b|MW\b|W\b|kWh\b|Wh\b|kJ\b|J\b|ms\b|s\b|seconds?\b|minutes?\b|min\b|hours?\b|hr\b|days?\b|MHz\b|GHz\b|[A-Za-z]{2,12}\b)?"
 )
 
 _NEGATION_WORDS = frozenset({"not", "never", "no", "none", "neither", "cannot", "without"})
@@ -19,32 +21,82 @@ _LOW_DIR = frozenset({"below", "under", "less", "lower", "fewer", "maximum", "ma
 _HIGH_DIR = frozenset({"above", "over", "more", "greater", "higher", "exceeds", "exceed", "minimum", "min"})
 _WORD_RE = re.compile(r"[A-Za-z]+")
 
-_UNIT_DOMAIN: dict[str, str] = {
-    "%": "percent",
-    "$": "currency",
-    "€": "currency",
-    "£": "currency",
-    "c": "temp",
-    "°c": "temp",
-    "f": "temp",
-    "°f": "temp",
-    "k": "temp",
-    "°k": "temp",
-    "wh/kg": "energy_density",
-    "mw": "power",
-    "gw": "power",
-    "kg": "mass",
-    "mg": "mass",
-    "g": "mass",
-    "ms": "time",
-    "s": "time",
-    "second": "time",
-    "seconds": "time",
-    "year": "duration",
-    "years": "duration",
-    "mhz": "freq",
-    "ghz": "freq",
+# Case-sensitive conversion table: unit -> (dimension, multiplicative_factor_to_base)
+_UNIT_SPECS: dict[str, tuple[str, float]] = {
+    "%": ("percent", 1.0),
+    "$": ("currency_usd", 1.0),
+    "USD": ("currency_usd", 1.0),
+    "€": ("currency_eur", 1.0),
+    "EUR": ("currency_eur", 1.0),
+    "£": ("currency_gbp", 1.0),
+    "GBP": ("currency_gbp", 1.0),
+    # Pressure (base: Pa)
+    "Pa": ("pressure", 1.0),
+    "kPa": ("pressure", 1_000.0),
+    "MPa": ("pressure", 1_000_000.0),
+    "bar": ("pressure", 100_000.0),
+    # Length (base: m)
+    "mm": ("length", 0.001),
+    "cm": ("length", 0.01),
+    "m": ("length", 1.0),
+    "km": ("length", 1_000.0),
+    # Mass (base: g)
+    "mg": ("mass", 0.001),
+    "g": ("mass", 1.0),
+    "kg": ("mass", 1_000.0),
+    # Power (base: W) - preserves mW vs MW case distinction
+    "mW": ("power", 0.001),
+    "W": ("power", 1.0),
+    "kW": ("power", 1_000.0),
+    "MW": ("power", 1_000_000.0),
+    # Energy (base: J)
+    "J": ("energy", 1.0),
+    "kJ": ("energy", 1_000.0),
+    "Wh": ("energy", 3_600.0),
+    "kWh": ("energy", 3_600_000.0),
+    # Time (base: s)
+    "ms": ("time", 0.001),
+    "s": ("time", 1.0),
+    "second": ("time", 1.0),
+    "seconds": ("time", 1.0),
+    "min": ("time", 60.0),
+    "minute": ("time", 60.0),
+    "minutes": ("time", 60.0),
+    "hr": ("time", 3_600.0),
+    "hour": ("time", 3_600.0),
+    "hours": ("time", 3_600.0),
+    "day": ("time", 86_400.0),
+    "days": ("time", 86_400.0),
+    # Duration (years kept separate from exact seconds due to leap-year ambiguity)
+    "year": ("duration_years", 1.0),
+    "years": ("duration_years", 1.0),
+    # Specific energy & frequency
+    "Wh/kg": ("energy_density", 1.0),
+    "wh/kg": ("energy_density", 1.0),
+    "MHz": ("frequency", 1_000_000.0),
+    "GHz": ("frequency", 1_000_000_000.0),
 }
+
+_TEMP_CANON = {
+    "C": "C",
+    "°C": "C",
+    "celsius": "C",
+    "K": "K",
+    "°K": "K",
+    "kelvin": "K",
+    "F": "F",
+    "°F": "F",
+    "fahrenheit": "F",
+}
+
+_NON_UNIT_TRAILING_WORDS = frozenset(
+    {
+        "in", "on", "at", "of", "to", "for", "by", "and", "or", "is", "are", "was", "were",
+        "the", "a", "an", "with", "from", "under", "over", "below", "above", "between",
+        "patients", "centers", "samples", "trials", "reports", "cells", "modules", "units",
+        "power", "efficiency", "capacity", "factor", "manufacturer",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +104,7 @@ class ParsedQuantity:
     value: float
     unit: str
     domain: str
+    base_value: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +120,41 @@ def _strip_tech_ids(text: str) -> str:
     return _TECH_ID_RE.sub(" ", text)
 
 
+def _to_base_quantity(val: float, raw_unit: str, curr_prefix: str = "") -> ParsedQuantity:
+    unit = raw_unit.strip()
+    if unit.casefold() in _NON_UNIT_TRAILING_WORDS:
+        unit = ""
+    if not unit and curr_prefix:
+        unit = curr_prefix.strip()
+    if not unit:
+        return ParsedQuantity(value=val, unit="", domain="plain", base_value=val)
+
+    temp_key = _TEMP_CANON.get(unit) or _TEMP_CANON.get(unit.casefold())
+    if temp_key is not None:
+        if temp_key == "C":
+            base_c = val
+        elif temp_key == "K":
+            base_c = val - 273.15
+        else:
+            base_c = (val - 32.0) * (5.0 / 9.0)
+        return ParsedQuantity(value=val, unit=temp_key, domain="temp", base_value=base_c)
+
+    spec = _UNIT_SPECS.get(unit)
+    if spec is None and unit.casefold() in {"second", "seconds", "minute", "minutes", "hour", "hours", "day", "days", "year", "years"}:
+        spec = _UNIT_SPECS.get(unit.casefold())
+    if spec is not None:
+        domain, factor = spec
+        return ParsedQuantity(value=val, unit=unit, domain=domain, base_value=val * factor)
+
+    if unit.casefold() in _NON_UNIT_TRAILING_WORDS:
+        return ParsedQuantity(value=val, unit="", domain="plain", base_value=val)
+
+    # Unknown/ambiguous unit: keep isolated under its exact unit domain.
+    return ParsedQuantity(value=val, unit=unit, domain=f"unknown:{unit}", base_value=val)
+
+
 def extract_quantities(text: str) -> list[ParsedQuantity]:
-    """Extract normalized quantities (thousands separators, decimals, currency, units, sci notation)."""
+    """Extract normalized quantities with case-sensitive unit and dimension awareness."""
     cleaned = _strip_tech_ids(text)
     out: list[ParsedQuantity] = []
     for curr, num_str, unit in _NUM_TOKEN_RE.findall(cleaned):
@@ -78,25 +164,28 @@ def extract_quantities(text: str) -> list[ParsedQuantity]:
             val = float(num_str.replace(",", ""))
         except ValueError:
             continue
-        norm_unit = (unit or curr or "").strip().casefold()
-        if norm_unit in {"second", "seconds"}:
-            norm_unit = "s"
-        elif norm_unit in {"year", "years"}:
-            norm_unit = "years"
-        domain = _UNIT_DOMAIN.get(norm_unit, "plain")
-        out.append(ParsedQuantity(value=val, unit=norm_unit, domain=domain))
+        raw_u = unit.strip()
+        out.append(_to_base_quantity(val, raw_u, curr.strip() if curr else ""))
     return out
+
+
+def _quantities_match(cq: ParsedQuantity, eq: ParsedQuantity) -> bool:
+    if cq.domain != eq.domain:
+        # Allow plain untyped number only if one side is untyped and values match
+        if not cq.unit and eq.domain == "plain":
+            return abs(cq.value - eq.value) <= 1e-4
+        if cq.domain == "plain" and not eq.unit:
+            return abs(cq.value - eq.value) <= 1e-4
+        return False
+    scale = max(1.0, abs(cq.base_value), abs(eq.base_value))
+    return abs(cq.base_value - eq.base_value) <= (1e-4 * scale)
 
 
 def check_claim_consistency(
     claim_text: str,
     evidence_texts: list[str],
 ) -> ConsistencyCheckResult:
-    """Detect deterministic numerical, unit, identifier, polarity, or attribution mismatches.
-
-    Distinguishes absent numerical values (insufficient) from conflicting values
-    within the same domain/entity (contradicted).
-    """
+    """Detect deterministic numerical, unit, identifier, polarity, or attribution mismatches."""
     combined_ev = "\n".join(evidence_texts)
     reasons: list[str] = []
     contradiction = False
@@ -118,24 +207,14 @@ def check_claim_consistency(
             contradiction = True
             reasons.append(f"attribution_mismatch:{','.join(missing_attrs)}")
 
-    # 3. Quantities: distinguish matched vs domain-conflict (contradiction) vs absent (insufficient)
+    # 3. Dimension-aware quantities: matched vs domain conflict (contradiction) vs absent (insufficient)
     claim_qs = extract_quantities(claim_text)
     if claim_qs:
         ev_qs = extract_quantities(combined_ev)
         for cq in claim_qs:
-            matched = any(
-                abs(cq.value - eq.value) <= 1e-4
-                and (cq.unit == eq.unit or not cq.unit or not eq.unit)
-                for eq in ev_qs
-            )
-            if matched:
+            if any(_quantities_match(cq, eq) for eq in ev_qs):
                 continue
-
-            same_domain_ev = [
-                eq
-                for eq in ev_qs
-                if eq.domain == cq.domain or (cq.domain == "plain" and eq.domain == "plain")
-            ]
+            same_domain_ev = [eq for eq in ev_qs if eq.domain == cq.domain]
             if same_domain_ev:
                 contradiction = True
                 reasons.append(f"numeric_mismatch:{cq.value}{cq.unit}")
