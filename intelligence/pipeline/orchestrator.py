@@ -30,7 +30,11 @@ from intelligence.pipeline.contracts import (
     TextChunk,
     VerificationResult,
 )
-from intelligence.pipeline.errors import ContractValidationError, InvalidEvidenceReferenceError
+from intelligence.pipeline.errors import (
+    ContractValidationError,
+    InvalidEvidenceReferenceError,
+    ProviderUnavailableError,
+)
 from intelligence.preprocessing.interfaces import TextNormalizer, UnimplementedTextNormalizer
 from intelligence.providers.interfaces import LLMProvider, UnimplementedLLMProvider
 from intelligence.retrieval.dense.authorization import RetrievalAuthorizationScope
@@ -293,6 +297,7 @@ class IntelligenceOrchestrator:
                 config=self.config.model_provider,
                 authorization_scope=authorization_scope,
                 all_authorized_evidence=[h.evidence for h in hits],
+                question_text=request.question_text,
                 require_scope=True,
             )
         else:
@@ -300,6 +305,13 @@ class IntelligenceOrchestrator:
                 claims, evidence_by_id, self.config.model_provider
             )
         verification_ms = (time.perf_counter() - t_ver_start) * 1000.0
+
+        failed_ver = next((v for v in verifications if v.verifier_failed), None)
+        if failed_ver is not None:
+            raise ProviderUnavailableError(
+                "nli_verifier",
+                failed_ver.failure_reason or "Evidence verification failed.",
+            )
 
         # 4. Selective answering + deterministic citation resolution + safe answer assembly
         outcome, abstained, reason, retained = self.selective_answerer.select_answer(

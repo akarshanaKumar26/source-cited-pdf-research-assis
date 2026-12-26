@@ -17,7 +17,10 @@ from intelligence.pipeline.errors import (
     ProviderUnavailableError,
 )
 from intelligence.retrieval.dense.authorization import RetrievalAuthorizationScope
-from intelligence.verification.consistency import check_claim_consistency
+from intelligence.verification.consistency import (
+    check_claim_consistency,
+    is_claim_relevant_to_question,
+)
 from intelligence.verification.nli_provider import DebertaNLIProvider, NLIScore
 from intelligence.verification.nli_provisioning import PINNED_NLI_MODEL_ID
 from intelligence.verification.policy import VerificationPolicyConfig, classify_nli_and_consistency
@@ -67,6 +70,7 @@ class NLIEvidenceVerifier:
         *,
         authorization_scope: RetrievalAuthorizationScope | None,
         all_authorized_evidence: list[EvidenceReference] | None = None,
+        question_text: str | None = None,
         require_scope: bool = True,
     ) -> list[VerificationResult]:
         """Verify claims conservatively with optional scope enforcement and cross-doc conflict checks."""
@@ -174,6 +178,14 @@ class NLIEvidenceVerifier:
                 consistency=consistency,
                 policy=self._policy,
             )
+
+            if (
+                state == "supported"
+                and question_text is not None
+                and not is_claim_relevant_to_question(claim.claim_text, question_text)
+            ):
+                state = "insufficient"
+                rationale = "claim_not_relevant_to_question"
 
             # Check other authorized evidence for contradictions if claim was provisionally supported
             # and is not an explicit conflicting-source attribution.

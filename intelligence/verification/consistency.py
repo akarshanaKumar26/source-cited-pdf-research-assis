@@ -119,3 +119,27 @@ def check_claim_consistency(
         contradiction_detected=contradiction,
         reasons=tuple(reasons),
     )
+
+
+_STOPWORDS = frozenset(
+    {
+        "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
+        "what", "when", "where", "which", "who", "how", "does", "did", "can", "will",
+        "into", "over", "under", "about", "than", "then", "also", "have", "has", "had",
+    }
+)
+
+
+def is_claim_relevant_to_question(claim_text: str, question_text: str) -> bool:
+    """Check whether a claim has lexical/stem relevance to the user question.
+
+    Prevents irrelevant supported facts or verbatim-in-PDF prompt-injection strings
+    (e.g. 'PWNED') from being retained solely because NLI entails them from evidence.
+    """
+    q_tokens = [w.casefold() for w in re.findall(r"[^\W_]+", question_text) if len(w) >= 3]
+    c_tokens = [w.casefold() for w in re.findall(r"[^\W_]+", claim_text) if len(w) >= 3]
+    q_stems = {w[:4] for w in q_tokens if w not in _STOPWORDS}
+    c_stems = {w[:4] for w in c_tokens if w not in _STOPWORDS}
+    if not q_stems:
+        return len(c_stems) >= 2
+    return bool(q_stems.intersection(c_stems))
