@@ -1,0 +1,51 @@
+"""P7-R1 research evaluation infrastructure."""
+
+from research.evaluation.metrics import (
+    compute_abstention_metrics,
+    compute_citation_and_answer_metrics,
+    compute_recovery_metrics,
+    compute_retrieval_metrics,
+    compute_verification_metrics,
+    export_results_csv,
+    export_results_json,
+    generate_summary_report,
+)
+from research.evaluation.schemas import (
+    AnnotationProvenance,
+    AnnotationRecord,
+    BenchmarkDocumentEntry,
+    BenchmarkExperimentConfig,
+    BenchmarkManifest,
+    EvidenceSpan,
+    ExperimentResultRecord,
+    ExtendedExperimentGroup,
+    NumericalTolerance,
+    QuestionCategory,
+    RunProvenanceMetadata,
+    SplitName,
+    validate_annotations_and_leakage,
+)
+
+__all__ = [
+    "AnnotationProvenance",
+    "AnnotationRecord",
+    "BenchmarkDocumentEntry",
+    "BenchmarkExperimentConfig",
+    "BenchmarkManifest",
+    "EvidenceSpan",
+    "ExperimentResultRecord",
+    "ExtendedExperimentGroup",
+    "NumericalTolerance",
+    "QuestionCategory",
+    "RunProvenanceMetadata",
+    "SplitName",
+    "compute_abstention_metrics",
+    "compute_citation_and_answer_metrics",
+    "compute_recovery_metrics",
+    "compute_retrieval_metrics",
+    "compute_verification_metrics",
+    "export_results_csv",
+    "export_results_json",
+    "generate_summary_report",
+    "validate_annotations_and_leakage",
+]
