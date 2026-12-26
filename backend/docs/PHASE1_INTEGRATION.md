@@ -1,5 +1,7 @@
 # Phase 1 Platform Integration & Boundary Notes
 
+> **Historical record:** This document captures the Phase 1 integration baseline prior to Phase 2 local-private implementation. For current backend architecture, APIs, configuration, security boundaries, extraction persistence, and validation instructions, see [backend/README.md](../README.md).
+
 ## 1. Typed Shared Contract Locations (v1.0.0)
 - **JSON Schema Source of Truth:** `contracts/schemas/*.v1.schema.json` (read-only protected)
 - **Backend Pydantic Models:** `backend/app/schemas/contracts.py` (`ContractModel`)

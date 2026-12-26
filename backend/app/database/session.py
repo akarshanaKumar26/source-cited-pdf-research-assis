@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from backend.app.core.errors import ValidationPlatformError
 from backend.app.models import conversation as _conversation_models  # noqa: F401
 from backend.app.models import document as _document_models  # noqa: F401
+from backend.app.models import extraction as _extraction_models  # noqa: F401
 from backend.app.models.workspace import Base
 
 WORKSPACE_ID_REGEX = re.compile(r"^ws_[a-zA-Z0-9_-]{8,60}$")
@@ -43,7 +44,14 @@ def resolve_workspace_storage_root(storage_root: str | Path, workspace_id: str) 
     base_dir = Path(storage_root).resolve()
     workspaces_parent = (base_dir / "workspaces").resolve()
     workspaces_parent.mkdir(parents=True, exist_ok=True)
-    workspace_dir = (workspaces_parent / safe_id).resolve()
+    raw_workspace_dir = workspaces_parent / safe_id
+    if raw_workspace_dir.is_symlink():
+        raise ValidationPlatformError(
+            "Symlinks are not permitted in workspace storage paths.",
+            error_code="SYMLINK_ESCAPE_DETECTED",
+            status_code=422,
+        )
+    workspace_dir = raw_workspace_dir.resolve()
     if not workspace_dir.is_relative_to(workspaces_parent) or workspace_dir == workspaces_parent:
         raise ValidationPlatformError(
             "Workspace storage path escapes configured root.",

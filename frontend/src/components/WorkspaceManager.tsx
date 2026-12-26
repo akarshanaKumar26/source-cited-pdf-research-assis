@@ -13,10 +13,40 @@ import { ApiClientError, createApiClient } from "@/lib/api-client";
 import { FRONTEND_CONFIG } from "@/lib/config";
 import type {
   DocumentMetadata,
+  DocumentProcessingState,
   ErrorResponse,
   EvidenceReference,
   WorkspaceResponse,
 } from "@/types/contracts";
+
+const POLL_INTERVAL_MS = 3000;
+const MAX_POLL_ATTEMPTS = 40;
+
+function statusBadgeClass(state: DocumentProcessingState): string {
+  if (state === "ready") {
+    return "border-emerald-300 bg-emerald-50 text-emerald-800";
+  }
+  if (state === "processing") {
+    return "border-sky-300 bg-sky-50 text-sky-800";
+  }
+  if (state === "failed") {
+    return "border-amber-300 bg-amber-50 text-amber-900";
+  }
+  return "border-slate-300 bg-white text-slate-700";
+}
+
+function statusBadgeLabel(state: DocumentProcessingState): string {
+  if (state === "ready") return "Ready";
+  if (state === "processing") return "Processing";
+  if (state === "failed") return "Failed";
+  return "Pending";
+}
+
+function isIndexingNotConfiguredMessage(message: string | null | undefined): boolean {
+  if (!message) return false;
+  const lower = message.toLowerCase();
+  return lower.includes("indexing") && lower.includes("not configured");
+}
 
 export function WorkspaceManager() {
   const [workspaces, setWorkspaces] = useState<WorkspaceResponse[]>([]);
@@ -28,7 +58,12 @@ export function WorkspaceManager() {
   const [citationError, setCitationError] = useState<string | null>(null);
   const [docsLoading, setDocsLoading] = useState(false);
   const [docsError, setDocsError] = useState<string | null>(null);
+  const [pollLimitReached, setPollLimitReached] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteStructuredError, setDeleteStructuredError] =
+    useState<ErrorResponse | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +77,8 @@ export function WorkspaceManager() {
 
   const docsRequestSeqRef = useRef(0);
   const jumpRequestSeqRef = useRef(0);
+  const pollAttemptsRef = useRef(0);
+  const pollInFlightRef = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
   const mountedRef = useRef(true);
 
@@ -89,53 +126,80 @@ export function WorkspaceManager() {
     void loadWorkspaces();
   }, [loadWorkspaces]);
 
-  const loadDocuments = useCallback(async (workspaceId: string) => {
-    const requestId = ++docsRequestSeqRef.current;
-    setDocsLoading(true);
-    setDocsError(null);
-    try {
-      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
-      const res = await client.listDocuments(workspaceId);
-      if (
-        !mountedRef.current ||
-        requestId !== docsRequestSeqRef.current ||
-        selectedIdRef.current !== workspaceId
-      ) {
+  const loadDocuments = useCallback(
+    async (workspaceId: string, options?: { silent?: boolean }) => {
+      const silent = options?.silent ?? false;
+      if (silent && pollInFlightRef.current) {
         return;
       }
-      setDocuments(res.documents);
-    } catch (err) {
-      if (
-        !mountedRef.current ||
-        requestId !== docsRequestSeqRef.current ||
-        selectedIdRef.current !== workspaceId
-      ) {
-        return;
-      }
-      if (err instanceof ApiClientError) {
-        setDocsError(err.message);
-        setStructuredError(err.errorResponse);
+      if (silent) {
+        pollInFlightRef.current = true;
       } else {
-        setDocsError(
-          err instanceof Error ? err.message : "Failed to load documents"
-        );
+        pollAttemptsRef.current = 0;
+        setPollLimitReached(false);
+        setDocsLoading(true);
       }
-    } finally {
-      if (
-        mountedRef.current &&
-        requestId === docsRequestSeqRef.current &&
-        selectedIdRef.current === workspaceId
-      ) {
-        setDocsLoading(false);
+      const requestId = ++docsRequestSeqRef.current;
+      setDocsError(null);
+      try {
+        const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
+        const res = await client.listDocuments(workspaceId);
+        if (
+          !mountedRef.current ||
+          requestId !== docsRequestSeqRef.current ||
+          selectedIdRef.current !== workspaceId
+        ) {
+          return;
+        }
+        setDocuments(res.documents);
+      } catch (err) {
+        if (
+          !mountedRef.current ||
+          requestId !== docsRequestSeqRef.current ||
+          selectedIdRef.current !== workspaceId
+        ) {
+          return;
+        }
+        if (silent) {
+          // Stop automatic polling after a network/auth error to avoid infinite retry loops.
+          setPollLimitReached(true);
+        }
+        if (err instanceof ApiClientError) {
+          setDocsError(err.message);
+          setStructuredError(err.errorResponse);
+        } else {
+          setDocsError(
+            err instanceof Error ? err.message : "Failed to load documents"
+          );
+        }
+      } finally {
+        if (silent) {
+          pollInFlightRef.current = false;
+        }
+        if (
+          mountedRef.current &&
+          requestId === docsRequestSeqRef.current &&
+          selectedIdRef.current === workspaceId &&
+          !silent
+        ) {
+          setDocsLoading(false);
+        }
       }
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     docsRequestSeqRef.current += 1;
+    pollAttemptsRef.current = 0;
+    pollInFlightRef.current = false;
+    setPollLimitReached(false);
     setViewingDoc(null);
     setPageJumpRequest(null);
     setCitationError(null);
+    setDeleteError(null);
+    setDeleteStructuredError(null);
+    setDeletingDocId(null);
     setDocsError(null);
     if (selectedId) {
       void loadDocuments(selectedId);
@@ -144,6 +208,37 @@ export function WorkspaceManager() {
       setDocsLoading(false);
     }
   }, [selectedId, loadDocuments]);
+
+  const hasActiveDocuments = documents.some(
+    (doc) =>
+      doc.processing_state === "pending" ||
+      doc.processing_state === "processing"
+  );
+
+  useEffect(() => {
+    if (!selectedId || !hasActiveDocuments || pollLimitReached) {
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      if (!mountedRef.current || selectedIdRef.current !== selectedId) {
+        return;
+      }
+      if (pollInFlightRef.current) {
+        return;
+      }
+      if (pollAttemptsRef.current >= MAX_POLL_ATTEMPTS) {
+        window.clearInterval(intervalId);
+        setPollLimitReached(true);
+        return;
+      }
+      pollAttemptsRef.current += 1;
+      void loadDocuments(selectedId, { silent: true });
+    }, POLL_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [selectedId, hasActiveDocuments, pollLimitReached, loadDocuments]);
 
   const handleOpenCitation = useCallback(
     (evidence: EvidenceReference) => {
@@ -180,6 +275,70 @@ export function WorkspaceManager() {
     [documents]
   );
 
+  const handleDeleteDocument = async (doc: DocumentMetadata) => {
+    if (!selectedId) return;
+    if (
+      doc.processing_state === "pending" ||
+      doc.processing_state === "processing"
+    ) {
+      setDeleteError(
+        `"${doc.filename}" cannot be deleted while processing is pending or active.`
+      );
+      setDeleteStructuredError(null);
+      return;
+    }
+    const confirmed = window.confirm(
+      `Permanently delete "${doc.filename}" and its extracted data? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    const targetWorkspaceId = selectedId;
+    setDeletingDocId(doc.document_id);
+    setDeleteError(null);
+    setDeleteStructuredError(null);
+    try {
+      const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
+      await client.deleteDocument(targetWorkspaceId, doc.document_id);
+      if (!mountedRef.current || selectedIdRef.current !== targetWorkspaceId) {
+        return;
+      }
+      setDocuments((prev) =>
+        prev.filter((item) => item.document_id !== doc.document_id)
+      );
+      setViewingDoc((curr) =>
+        curr?.document_id === doc.document_id ? null : curr
+      );
+      setPageJumpRequest((curr) =>
+        curr?.documentId === doc.document_id ? null : curr
+      );
+      setCitationError((curr) => {
+        if (curr === null) {
+          return null;
+        }
+        if (curr.includes(doc.document_id) || curr.includes(doc.filename)) {
+          return null;
+        }
+        return curr;
+      });
+    } catch (err) {
+      if (!mountedRef.current || selectedIdRef.current !== targetWorkspaceId) {
+        return;
+      }
+      if (err instanceof ApiClientError) {
+        setDeleteError(err.message);
+        setDeleteStructuredError(err.errorResponse);
+      } else {
+        setDeleteError(
+          err instanceof Error ? err.message : "Failed to delete document."
+        );
+      }
+    } finally {
+      if (mountedRef.current && selectedIdRef.current === targetWorkspaceId) {
+        setDeletingDocId((curr) => (curr === doc.document_id ? null : curr));
+      }
+    }
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedId || !selectedFile) return;
@@ -189,6 +348,8 @@ export function WorkspaceManager() {
     try {
       const client = createApiClient(FRONTEND_CONFIG.defaultPrivacyMode);
       const res = await client.uploadDocument(selectedId, selectedFile);
+      pollAttemptsRef.current = 0;
+      setPollLimitReached(false);
       setDocuments((prev) => [res.document, ...prev]);
       setSelectedFile(null);
     } catch (err) {
@@ -455,6 +616,25 @@ export function WorkspaceManager() {
                   </button>
                 </div>
               )}
+              {deleteError && (
+                <div className="mb-3">
+                  <ErrorBanner
+                    title="Unable to delete document"
+                    message={deleteError}
+                    error={deleteStructuredError}
+                  />
+                </div>
+              )}
+              {hasActiveDocuments && pollLimitReached && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="mb-3 rounded-md border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700"
+                >
+                  Automatic status refresh paused after {MAX_POLL_ATTEMPTS}{" "}
+                  checks. Use Refresh Documents to check processing status.
+                </p>
+              )}
               {docsLoading ? (
                 <LoadingBanner label="Loading workspace documents..." />
               ) : documents.length === 0 ? (
@@ -466,43 +646,89 @@ export function WorkspaceManager() {
                   {documents.map((doc) => {
                     const isViewing =
                       viewingDoc?.document_id === doc.document_id;
+                    const indexingUnavailable =
+                      doc.processing_state === "failed" &&
+                      isIndexingNotConfiguredMessage(doc.error_message);
                     return (
                       <li
                         key={doc.document_id}
-                        className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs ${
+                        className={`rounded-md border px-3 py-2 text-xs ${
                           isViewing
                             ? "border-slate-900 bg-slate-100"
                             : "border-slate-200 bg-slate-50"
                         }`}
                       >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-900">
-                            {doc.filename}
-                          </p>
-                          <p className="font-mono text-[11px] text-slate-500">
-                            {doc.document_id}
-                            {doc.file_size_bytes != null
-                              ? ` • ${Math.max(1, Math.round(doc.file_size_bytes / 1024))} KB`
-                              : ""}
-                            {` • ${new Date(doc.created_at).toLocaleString()}`}
-                          </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-900">
+                              {doc.filename}
+                            </p>
+                            <p className="font-mono text-[11px] text-slate-500">
+                              {doc.document_id}
+                              {` • v${doc.document_version}`}
+                              {doc.page_count > 0
+                                ? ` • ${doc.page_count} ${doc.page_count === 1 ? "page" : "pages"}`
+                                : ""}
+                              {doc.file_size_bytes != null
+                                ? ` • ${Math.max(1, Math.round(doc.file_size_bytes / 1024))} KB`
+                                : ""}
+                              {` • ${new Date(doc.created_at).toLocaleString()}`}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(doc.processing_state)}`}
+                            >
+                              {statusBadgeLabel(doc.processing_state)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPageJumpRequest(null);
+                                setCitationError(null);
+                                setViewingDoc(doc);
+                              }}
+                              className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
+                            >
+                              {isViewing ? "Viewing" : "View PDF"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteDocument(doc)}
+                              disabled={
+                                deletingDocId === doc.document_id ||
+                                doc.processing_state === "pending" ||
+                                doc.processing_state === "processing"
+                              }
+                              title={
+                                doc.processing_state === "pending" ||
+                                doc.processing_state === "processing"
+                                  ? "Wait for processing to finish before deleting."
+                                  : "Delete document"
+                              }
+                              className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                            >
+                              {deletingDocId === doc.document_id
+                                ? "Deleting..."
+                                : "Delete"}
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                            {doc.processing_state}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPageJumpRequest(null);
-                              setCitationError(null);
-                              setViewingDoc(doc);
-                            }}
-                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
+                        {doc.error_message && (
+                          <div
+                            role="status"
+                            className="mt-2 rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900"
                           >
-                            {isViewing ? "Viewing" : "View PDF"}
-                          </button>
-                        </div>
+                            <p>{doc.error_message}</p>
+                            {indexingUnavailable && (
+                              <p className="mt-0.5 text-amber-800">
+                                Extracted text and chunks are stored locally, but
+                                retrieval indexing is not configured yet (not
+                                ready for QA).
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </li>
                     );
                   })}

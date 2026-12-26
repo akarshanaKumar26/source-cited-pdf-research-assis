@@ -10,6 +10,7 @@ import type {
   DocumentListResponse,
   DocumentUploadResponse,
   ErrorResponse,
+  ProcessingJob,
   QuestionRequest,
   WorkspaceCreateRequest,
   WorkspaceListResponse,
@@ -304,6 +305,19 @@ export function createApiClient(
       requestAuthenticatedBinary(
         baseUrl,
         `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(documentId)}/content`
+      ),
+    getJob: (workspaceId: string, jobId: string) =>
+      requestAuthenticatedJson<ProcessingJob>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/jobs/${encodeURIComponent(jobId)}`
+      ),
+    deleteDocument: (workspaceId: string, documentId: string) =>
+      requestAuthenticatedJson<void>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(documentId)}`,
+        {
+          method: "DELETE",
+        }
       ),
     listConversations: (workspaceId: string) =>
       requestAuthenticatedJson<ConversationListResponse>(

@@ -1,14 +1,16 @@
 """Document metadata and ProcessingJob lifecycle service (Phase 2-B)."""
 
+import logging
 import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.errors import (
+    ConflictPlatformError,
     NotFoundPlatformError,
     PlatformError,
     PrivacyBoundaryError,
@@ -38,6 +40,9 @@ from backend.app.storage.local_pdf_storage import (
 )
 
 ALLOWED_UPLOAD_MIME_TYPES = frozenset({"application/pdf", "application/octet-stream"})
+ACTIVE_JOB_STATUSES = ("pending", "processing")
+
+logger = logging.getLogger(__name__)
 
 STATUS_ALLOWED_STAGES: dict[DocumentProcessingState, frozenset[ProcessingStage]] = {
     "pending": frozenset({"queued"}),
@@ -248,6 +253,76 @@ class SQLiteDocumentService:
                 record.stored_filename,
             )
             return pdf_path, record.original_filename
+
+    def delete_document(self, workspace_id: str, document_id: str) -> None:
+        """Delete a document when no active jobs exist, cascading DB rows then removing PDF."""
+        if (
+            not document_id
+            or "/" in document_id
+            or "\\" in document_id
+            or ".." in document_id
+            or "\x00" in document_id
+        ):
+            raise ValidationPlatformError(
+                "Invalid document identifier.",
+                error_code="INVALID_DOCUMENT_ID",
+                status_code=422,
+            )
+
+        with self._session_factory() as session:
+            try:
+                # Acquire a SQLite write lock so the active-job check and delete serialize
+                # safely against concurrent deletion and worker claim_job() updates.
+                session.execute(text("BEGIN IMMEDIATE"))
+                ws = self._require_local_workspace(session, workspace_id)
+                doc = session.get(DocumentRecord, document_id)
+                if doc is None or doc.workspace_id != ws.workspace_id:
+                    raise NotFoundPlatformError(
+                        "Document not found in workspace.",
+                        error_code="DOCUMENT_NOT_FOUND",
+                    )
+                active_job_id = session.scalar(
+                    select(ProcessingJobRecord.job_id)
+                    .where(
+                        ProcessingJobRecord.workspace_id == ws.workspace_id,
+                        ProcessingJobRecord.document_id == doc.document_id,
+                        ProcessingJobRecord.status.in_(ACTIVE_JOB_STATUSES),
+                    )
+                    .limit(1)
+                )
+                if active_job_id is not None:
+                    raise ConflictPlatformError(
+                        "Document cannot be deleted while processing is pending or active.",
+                        error_code="DOCUMENT_PROCESSING_ACTIVE",
+                    )
+                stored_filename = doc.stored_filename
+                safe_ws_id = ws.workspace_id
+                session.delete(doc)
+                session.commit()
+            except PlatformError:
+                session.rollback()
+                raise
+            except Exception as exc:
+                session.rollback()
+                raise PlatformError(
+                    error_code="DOCUMENT_DELETE_FAILED",
+                    message="Unable to delete document metadata.",
+                    status_code=500,
+                ) from exc
+
+        try:
+            delete_stored_pdf(self._storage_root, safe_ws_id, stored_filename)
+        except PlatformError as exc:
+            logger.warning(
+                "Document %s deleted from database, but PDF cleanup was rejected (%s).",
+                document_id,
+                exc.error_code,
+            )
+        except OSError:
+            logger.warning(
+                "Document %s deleted from database, but PDF file removal failed.",
+                document_id,
+            )
 
     def get_job(self, workspace_id: str, job_id: str) -> ProcessingJob:
         with self._session_factory() as session:

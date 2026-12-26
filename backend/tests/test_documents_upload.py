@@ -508,3 +508,30 @@ def test_internal_workspace_symlink_rejected(
     assert res.status_code == 422
     assert res.json()["error_code"] == "SYMLINK_ESCAPE_DETECTED"
     ERR_VALIDATOR.validate(res.json())
+
+
+def test_manual_job_transition_blocked_outside_test_env(tmp_path: Path) -> None:
+    """Prevent authenticated clients from forcing job status transitions outside test mode."""
+    client = _make_client(tmp_path, app_env="development")
+    headers, ws_id = _auth_and_workspace(client)
+    up = client.post(
+        f"/api/v1/workspaces/{ws_id}/documents",
+        headers=headers,
+        files={"file": ("guarded.pdf", SAMPLE_PDF, "application/pdf")},
+    )
+    assert up.status_code == 201
+    doc_id = up.json()["document"]["document_id"]
+    job_id = up.json()["job"]["job_id"]
+
+    blocked = client.patch(
+        f"/api/v1/workspaces/{ws_id}/jobs/{job_id}",
+        headers=headers,
+        json={"status": "processing", "stage": "extracting"},
+    )
+    assert blocked.status_code == 403
+    assert blocked.json()["error_code"] == "JOB_TRANSITION_FORBIDDEN"
+
+    job = client.get(f"/api/v1/workspaces/{ws_id}/jobs/{job_id}", headers=headers).json()
+    doc = client.get(f"/api/v1/workspaces/{ws_id}/documents/{doc_id}", headers=headers).json()
+    assert job["status"] == "pending"
+    assert doc["processing_state"] == "pending"

@@ -15,8 +15,9 @@ from backend.app.core.errors import PlatformError
 from backend.app.core.logging import configure_logging
 from backend.app.core.security import HostAndOriginMiddleware
 from backend.app.core.session import get_local_session_store
-from backend.app.database.session import dispose_all_sqlite_engines
+from backend.app.database.session import dispose_all_sqlite_engines, get_sqlite_session_factory
 from backend.app.schemas.contracts import ErrorResponse
+from worker.jobs.local_runner import LocalBackgroundJobRunner
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +31,25 @@ class HealthResponse(BaseModel):
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
-    """Initialize structured logging on startup and dispose resources on shutdown."""
+async def lifespan(app_instance: FastAPI):
+    """Initialize logging and background runner on startup; stop runner before DB disposal."""
     settings = get_settings()
     configure_logging(settings.log_level)
-    logger.info("Backend foundation initialized (%s)", settings.app_phase)
+    runner = LocalBackgroundJobRunner(
+        session_factory=get_sqlite_session_factory(settings.local_sqlite_path),
+        storage_root=settings.local_storage_dir,
+    )
+    recovered = runner.start()
+    app_instance.state.job_runner = runner
+    logger.info(
+        "Backend initialized (%s, recovered_interrupted_jobs=%d)",
+        settings.app_phase,
+        recovered,
+    )
     try:
         yield
     finally:
+        runner.shutdown(timeout_seconds=10.0)
         dispose_all_sqlite_engines()
         get_local_session_store().clear()
 

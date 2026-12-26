@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from backend.app.core.config import Settings
@@ -34,11 +34,19 @@ class StatusResponse(BaseModel):
 
 @router.get("/status", response_model=StatusResponse, summary="Get application development status")
 async def get_status(
+    request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
     adapter: Annotated[IntelligenceAdapter, Depends(get_intelligence_adapter)],
 ) -> StatusResponse:
     """Return the current development phase and honest capability availability."""
     adapter_health = await adapter.health_check()
+    runner = getattr(request.app.state, "job_runner", None)
+    if runner is not None and hasattr(runner, "runtime_state"):
+        bg_implemented = True
+        bg_status = str(runner.runtime_state())
+    else:
+        bg_implemented = False
+        bg_status = "local_single_worker_unavailable"
     return StatusResponse(
         service=settings.app_name,
         version=settings.app_version,
@@ -74,7 +82,10 @@ async def get_status(
                 implemented=True, status="metadata_and_transitions_operational"
             ),
             "background_processing": CapabilityStatus(
-                implemented=False, status="not_implemented"
+                implemented=bg_implemented, status=bg_status
+            ),
+            "extraction_persistence": CapabilityStatus(
+                implemented=True, status="sqlite_pages_and_chunks_operational"
             ),
             "conversations": CapabilityStatus(
                 implemented=True, status="local_persistence_and_api_operational"

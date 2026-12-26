@@ -1,11 +1,18 @@
 """Version 1 document upload and processing job endpoints (Phase 2-B)."""
 
+import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 
-from backend.app.core.dependencies import get_document_service, require_local_session
+from backend.app.core.config import Settings
+from backend.app.core.dependencies import (
+    get_app_settings,
+    get_document_service,
+    require_local_session,
+)
+from backend.app.core.errors import PlatformError
 from backend.app.schemas.contracts import DocumentMetadata, ProcessingJob
 from backend.app.schemas.document import (
     DocumentListResponse,
@@ -13,6 +20,8 @@ from backend.app.schemas.document import (
     ProcessingJobTransitionRequest,
 )
 from backend.app.services.document_service import SQLiteDocumentService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}",
@@ -30,11 +39,33 @@ router = APIRouter(
 )
 async def upload_document(
     workspace_id: str,
+    request: Request,
     service: Annotated[SQLiteDocumentService, Depends(get_document_service)],
     file: Annotated[UploadFile, File(...)],
 ) -> DocumentUploadResponse:
-    """Validate and store a PDF upload and enqueue a ProcessingJob."""
-    return await service.upload_pdf(workspace_id, file)
+    """Validate and store a PDF upload, enqueue a ProcessingJob, and dispatch it."""
+    response = await service.upload_pdf(workspace_id, file)
+    runner = getattr(request.app.state, "job_runner", None)
+    if runner is None:
+        logger.warning(
+            "PDF upload %s committed as pending; background job runner is unavailable.",
+            response.job.job_id,
+        )
+        return response
+    try:
+        runner.submit_job(workspace_id, response.job.job_id)
+    except PlatformError as exc:
+        logger.warning(
+            "PDF upload %s committed as pending; background dispatch deferred (%s).",
+            response.job.job_id,
+            exc.error_code,
+        )
+    except Exception:
+        logger.exception(
+            "PDF upload %s committed as pending; background dispatch failed unexpectedly.",
+            response.job.job_id,
+        )
+    return response
 
 
 @router.get(
@@ -91,6 +122,21 @@ async def get_document_content(
     )
 
 
+@router.delete(
+    "/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a document with no active processing jobs",
+)
+async def delete_document(
+    workspace_id: str,
+    document_id: str,
+    service: Annotated[SQLiteDocumentService, Depends(get_document_service)],
+) -> Response:
+    """Delete a workspace document, cascading jobs/pages/chunks, then remove the stored PDF."""
+    service.delete_document(workspace_id, document_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get(
     "/jobs/{job_id}",
     response_model=ProcessingJob,
@@ -116,7 +162,14 @@ async def transition_processing_job(
     workspace_id: str,
     job_id: str,
     payload: ProcessingJobTransitionRequest,
+    settings: Annotated[Settings, Depends(get_app_settings)],
     service: Annotated[SQLiteDocumentService, Depends(get_document_service)],
 ) -> ProcessingJob:
-    """Advance a ProcessingJob through valid lifecycle states."""
+    """Advance a ProcessingJob through valid lifecycle states (test environments only)."""
+    if settings.app_env.lower() not in {"test", "testing"}:
+        raise PlatformError(
+            error_code="JOB_TRANSITION_FORBIDDEN",
+            message="Manual job state transitions are restricted to internal processing and test environments.",
+            status_code=403,
+        )
     return service.transition_job(workspace_id, job_id, payload)
