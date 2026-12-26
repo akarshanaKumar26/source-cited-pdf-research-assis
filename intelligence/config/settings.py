@@ -51,6 +51,11 @@ class ModelProviderConfig(BaseModel):
     verifier_model_id: str = "qwen3:4b"
     prompt_version: str = "qa_v1"
     timeout_seconds: float = Field(default=60.0, gt=0.0)
+    num_ctx: int = Field(default=2048, ge=512, le=32768)
+    num_predict: int = Field(default=512, ge=32, le=4096)
+    temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    seed: int | None = Field(default=42)
+    think: bool = False
 
 
 class IntelligenceConfig(BaseModel):
