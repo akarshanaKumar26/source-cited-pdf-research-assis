@@ -8,10 +8,19 @@ import { ApiClientError, createApiClient } from "@/lib/api-client";
 import { FRONTEND_CONFIG } from "@/lib/config";
 import type { ErrorResponse } from "@/types/contracts";
 
+export interface PdfPageJumpRequest {
+  documentId: string;
+  documentVersion: number;
+  page: number;
+  requestId: number;
+}
+
 interface PdfViewerProps {
   workspaceId: string;
   documentId: string;
+  documentVersion?: number;
   filename: string;
+  pageJumpRequest?: PdfPageJumpRequest | null;
   onClose: () => void;
 }
 
@@ -23,16 +32,23 @@ const MAX_CANVAS_PIXELS = 16_777_216; // 16 MP cap to prevent excessive canvas a
 export function PdfViewer({
   workspaceId,
   documentId,
+  documentVersion,
   filename,
+  pageJumpRequest = null,
   onClose,
 }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const renderTaskRef = useRef<RenderTask | null>(null);
   const renderSeqRef = useRef(0);
+  const consumedJumpIdRef = useRef<number | null>(null);
+  const latestJumpRef = useRef<PdfPageJumpRequest | null>(pageJumpRequest);
+
+  latestJumpRef.current = pageJumpRequest;
 
   const [numPages, setNumPages] = useState(0);
   const [pageNumber, setPageNumber] = useState(1);
+  const [jumpRenderSeq, setJumpRenderSeq] = useState(0);
   const [zoom, setZoom] = useState(1.0);
   const [loading, setLoading] = useState(true);
   const [rendering, setRendering] = useState(false);
@@ -103,9 +119,26 @@ export function PdfViewer({
     []
   );
 
+  const resolveValidJumpPage = useCallback(
+    (req: PdfPageJumpRequest | null, totalPages: number): number | null => {
+      if (!req || totalPages < 1) return null;
+      if (consumedJumpIdRef.current === req.requestId) return null;
+      if (req.documentId !== documentId) return null;
+      if (typeof documentVersion !== "number" || req.documentVersion !== documentVersion) {
+        return null;
+      }
+      if (!Number.isInteger(req.page) || req.page < 1) {
+        return null;
+      }
+      return Math.min(req.page, totalPages);
+    },
+    [documentId, documentVersion]
+  );
+
   useEffect(() => {
     let cancelled = false;
     let activeLoadingTask: { destroy: () => Promise<void> } | null = null;
+    const jumpAtLoadStart = latestJumpRef.current;
 
     const loadPdf = async () => {
       setLoading(true);
@@ -138,13 +171,23 @@ export function PdfViewer({
           return;
         }
 
+        const pendingJump = latestJumpRef.current;
+        const jumpedPage = resolveValidJumpPage(pendingJump, doc.numPages);
+        if (jumpedPage !== null && pendingJump) {
+          consumedJumpIdRef.current = pendingJump.requestId;
+        }
+        const initialPage = jumpedPage ?? 1;
+
         pdfDocRef.current = doc;
         setNumPages(doc.numPages);
-        setPageNumber(1);
+        setPageNumber(initialPage);
         setLoading(false);
-        await renderPage(doc, 1, zoom);
+        await renderPage(doc, initialPage, zoom);
       } catch (err) {
         if (cancelled) return;
+        if (jumpAtLoadStart && jumpAtLoadStart.documentId === documentId) {
+          consumedJumpIdRef.current = jumpAtLoadStart.requestId;
+        }
         setLoading(false);
         if (err instanceof ApiClientError) {
           setErrorMessage(err.message);
@@ -176,14 +219,24 @@ export function PdfViewer({
     };
     // Intentionally load PDF bytes only when workspaceId, documentId, or reloadKey changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, documentId, reloadKey]);
+  }, [workspaceId, documentId, documentVersion, reloadKey]);
+
+  useEffect(() => {
+    if (loading || numPages < 1 || !pdfDocRef.current) return;
+    const targetPage = resolveValidJumpPage(pageJumpRequest, numPages);
+    if (targetPage !== null && pageJumpRequest) {
+      consumedJumpIdRef.current = pageJumpRequest.requestId;
+      setPageNumber(targetPage);
+      setJumpRenderSeq((seq) => seq + 1);
+    }
+  }, [pageJumpRequest, loading, numPages, resolveValidJumpPage]);
 
   useEffect(() => {
     const doc = pdfDocRef.current;
     if (doc && !loading && numPages > 0) {
       void renderPage(doc, pageNumber, zoom);
     }
-  }, [pageNumber, zoom, loading, numPages, renderPage]);
+  }, [pageNumber, zoom, loading, numPages, jumpRenderSeq, renderPage]);
 
   return (
     <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4">

@@ -1,6 +1,12 @@
 import { resolveApiBaseUrl } from "@/lib/config";
 import type {
   AnswerResponse,
+  ConversationCreateRequest,
+  ConversationDetailResponse,
+  ConversationListResponse,
+  ConversationQuestionSubmitRequest,
+  ConversationQuestionSubmitResponse,
+  ConversationSummary,
   DocumentListResponse,
   DocumentUploadResponse,
   ErrorResponse,
@@ -110,6 +116,9 @@ async function requestJson<T>(
     );
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
   return (await response.json()) as T;
 }
 
@@ -295,6 +304,49 @@ export function createApiClient(
       requestAuthenticatedBinary(
         baseUrl,
         `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(documentId)}/content`
+      ),
+    listConversations: (workspaceId: string) =>
+      requestAuthenticatedJson<ConversationListResponse>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/conversations`
+      ),
+    createConversation: (
+      workspaceId: string,
+      payload: ConversationCreateRequest
+    ) =>
+      requestAuthenticatedJson<ConversationSummary>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/conversations`,
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
+      ),
+    getConversation: (workspaceId: string, conversationId: string) =>
+      requestAuthenticatedJson<ConversationDetailResponse>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/conversations/${encodeURIComponent(conversationId)}`
+      ),
+    deleteConversation: (workspaceId: string, conversationId: string) =>
+      requestAuthenticatedJson<void>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/conversations/${encodeURIComponent(conversationId)}`,
+        {
+          method: "DELETE",
+        }
+      ),
+    submitConversationMessage: (
+      workspaceId: string,
+      conversationId: string,
+      payload: ConversationQuestionSubmitRequest
+    ) =>
+      requestAuthenticatedJson<ConversationQuestionSubmitResponse>(
+        baseUrl,
+        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }
       ),
   };
 }

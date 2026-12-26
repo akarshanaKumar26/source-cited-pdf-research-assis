@@ -205,3 +205,46 @@ export interface DocumentListResponse {
   documents: DocumentMetadata[];
   total: number;
 }
+
+export type MessageRole = "user" | "assistant";
+
+export interface ConversationSummary {
+  conversation_id: string;
+  workspace_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationMessageResponse {
+  message_id: string;
+  conversation_id: string;
+  role: MessageRole;
+  content: string;
+  answer_payload?: AnswerResponse | null;
+  created_at: string;
+}
+
+export interface ConversationDetailResponse extends ConversationSummary {
+  messages: ConversationMessageResponse[];
+}
+
+export interface ConversationListResponse {
+  conversations: ConversationSummary[];
+  total: number;
+}
+
+export interface ConversationCreateRequest {
+  title: string;
+}
+
+export interface ConversationQuestionSubmitRequest {
+  content: string;
+}
+
+export interface ConversationQuestionSubmitResponse {
+  user_message: ConversationMessageResponse;
+  assistant_message: ConversationMessageResponse | null;
+  qa_available: boolean;
+  qa_error: ErrorResponse | null;
+}
