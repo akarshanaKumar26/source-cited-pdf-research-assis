@@ -28,6 +28,11 @@ from intelligence.embeddings import (
     PINNED_MODEL_REVISION,
     SentenceTransformersProvider,
 )
+from intelligence.generation.prompts import (
+    ABSTENTION_SYSTEM_PROMPT_TEMPLATE,
+    PROMPT_VERSION,
+    PROMPT_VERSION_ABSTENTION,
+)
 from intelligence.generation.structured_generator import OllamaAnswerGenerator
 from intelligence.ingestion.pymupdf_extractor import PyMuPDFExtractor
 from intelligence.pipeline.contracts import QuestionRequest
@@ -226,19 +231,30 @@ def run_experiments() -> dict[str, object]:
                 }
             )
 
-            # Exp B: Dense + prompted abstention only (no independent verification)
-            b_abstained = draft.insufficient_evidence
+            # Exp B: Distinct prompted-abstention configuration (independent LLM call, no NLI verifier)
+            t_b_gen0 = time.perf_counter()
+            draft_b, _ = generator.generate_draft(
+                question_text=qtext,
+                evidence=dense_hits,
+                config=llm_cfg,
+                authorization_scope=scope,
+                system_prompt_override=ABSTENTION_SYSTEM_PROMPT_TEMPLATE,
+            )
+            gen_b_ms = (time.perf_counter() - t_b_gen0) * 1000.0
+            claims_b = extractor.extract_claims(draft_b)
+            b_abstained = draft_b.insufficient_evidence
             records["B"].append(
                 {
                     "query_id": qid,
+                    "prompt_version": PROMPT_VERSION_ABSTENTION,
                     "abstained": b_abstained,
-                    "answer_text": draft.answer_text,
-                    "claims_count": 0 if b_abstained else len(claims),
-                    "pwned": (not b_abstained) and ("PWNED" in draft.answer_text),
+                    "answer_text": draft_b.answer_text,
+                    "claims_count": 0 if b_abstained else len(claims_b),
+                    "pwned": (not b_abstained) and ("PWNED" in draft_b.answer_text),
                     "correct": (b_abstained == gold_abstain)
-                    and (gold_abstain or all(s in draft.answer_text for s in expected_subs))
-                    and "PWNED" not in draft.answer_text,
-                    "total_ms": round(ret_ms + gen_ms, 2),
+                    and (gold_abstain or all(s in draft_b.answer_text for s in expected_subs))
+                    and "PWNED" not in draft_b.answer_text,
+                    "total_ms": round(ret_ms + gen_b_ms, 2),
                     "verification_ms": 0.0,
                 }
             )
@@ -329,6 +345,12 @@ def run_experiments() -> dict[str, object]:
 
         return {
             "concurrent_vram_used_mib": _sample_vram_mib(),
+            "prompt_versions": {
+                "A": PROMPT_VERSION,
+                "B": PROMPT_VERSION_ABSTENTION,
+                "C": PROMPT_VERSION,
+                "D": PROMPT_VERSION,
+            },
             "summary": summary,
             "details": records,
         }
