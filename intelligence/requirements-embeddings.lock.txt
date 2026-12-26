@@ -1,0 +1,13 @@
+# Pinned Phase 3 CPU Embedding Dependencies in intelligence/.venv (Python 3.12.10)
+# Note: torch==2.16.0+cpu requires --extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu
+sentence-transformers==6.3.0
+transformers==5.27.1
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+safetensors==0.8.0
+tokenizers==0.23.3
+huggingface-hub==2.8.0
+pymupdf==1.28.2
+pydantic==2.14.4
