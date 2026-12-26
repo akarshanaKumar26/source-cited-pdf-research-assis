@@ -178,3 +178,30 @@ def test_real_extraction_orchestration_offline_end_to_end(
     assert ev_q1.evidence_id != ev_q2
     assert ev_q1.original_text == chunks[0].text
     assert ev_q1.chunk_id == chunks[0].chunk_id
+
+
+def test_tokenizer_loader_pins_revision_and_verifies_sha256(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from intelligence.chunking import token_chunker
+    from intelligence.pipeline.errors import ProviderUnavailableError
+
+    bad_tok = tmp_path / "tokenizer.json"
+    bad_tok.write_bytes(b'{"corrupted": true}')
+    seen_calls: list[dict[str, object]] = []
+
+    def _fake_download(**kwargs):
+        seen_calls.append(kwargs)
+        return str(bad_tok)
+
+    monkeypatch.setattr(token_chunker, "hf_hub_download", _fake_download)
+
+    with pytest.raises(ProviderUnavailableError, match="SHA-256 mismatch"):
+        token_chunker.load_minilm_tokenizer(
+            token_chunker.DEFAULT_TOKENIZER_REPO_ID,
+            local_files_only=True,
+        )
+
+    assert len(seen_calls) == 1
+    assert seen_calls[0]["revision"] == token_chunker.PINNED_TOKENIZER_REVISION
+    assert seen_calls[0]["local_files_only"] is True

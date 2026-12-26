@@ -1,5 +1,6 @@
 """Page-aware, MiniLM-compatible token chunker with deterministic offsets."""
 
+import hashlib
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
@@ -9,11 +10,17 @@ from intelligence.config.settings import ChunkingConfig
 from intelligence.pipeline.contracts import PageExtraction, TextChunk
 from intelligence.pipeline.errors import ContractValidationError, ProviderUnavailableError
 
+DEFAULT_TOKENIZER_REPO_ID = "sentence-transformers/all-MiniLM-L6-v2"
+PINNED_TOKENIZER_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+EXPECTED_TOKENIZER_SHA256 = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"
+
 
 def load_minilm_tokenizer(
     tokenizer_id: str,
     *,
     tokenizer_path: Path | None = None,
+    revision: str = PINNED_TOKENIZER_REVISION,
+    expected_sha256: str | None = None,
     local_files_only: bool = True,
 ) -> Tokenizer:
     """Load a HuggingFace tokenizer.json without loading PyTorch or embedding weights."""
@@ -26,6 +33,7 @@ def load_minilm_tokenizer(
         resolved = hf_hub_download(
             repo_id=tokenizer_id,
             filename="tokenizer.json",
+            revision=revision,
             local_files_only=local_files_only,
         )
     except Exception as exc:
@@ -33,6 +41,23 @@ def load_minilm_tokenizer(
             "tokenizer",
             "Tokenizer assets not cached locally; run initial tokenizer download before offline use.",
         ) from exc
+
+    digest_to_check = expected_sha256
+    if (
+        digest_to_check is None
+        and tokenizer_id == DEFAULT_TOKENIZER_REPO_ID
+        and revision == PINNED_TOKENIZER_REVISION
+    ):
+        digest_to_check = EXPECTED_TOKENIZER_SHA256
+
+    if digest_to_check is not None:
+        actual_sha256 = hashlib.sha256(Path(resolved).read_bytes()).hexdigest()
+        if actual_sha256 != digest_to_check:
+            raise ProviderUnavailableError(
+                "tokenizer",
+                f"Tokenizer SHA-256 mismatch: expected {digest_to_check}, got {actual_sha256}",
+            )
+
     return Tokenizer.from_file(resolved)
 
 
