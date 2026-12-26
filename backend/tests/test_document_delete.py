@@ -402,3 +402,115 @@ def test_concurrent_worker_claim_vs_delete_serializes_safely(tmp_path: Path) -> 
         assert doc is not None
         assert job is not None
         assert job.status == "processing"
+
+
+def test_delete_invokes_index_invalidation_after_commit_and_preserves_other_docs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Stage 2C: invalidate once strictly after commit; errors/conflicts never invalidate."""
+    from backend.app.services.index_manager import WorkspaceIndexManager
+
+    class _FakeIndexStore:
+        def __init__(self, chunk_ids: list[str]) -> None:
+            self.count = len(chunk_ids)
+
+    class _FakeIndexBackend:
+        def is_available(self) -> bool:
+            return True
+
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0, 2.0] for _ in texts]
+
+        def build_stores(self, workspace_id: str, chunks, vectors):
+            ids = [c.chunk_id for c in chunks]
+            return _FakeIndexStore(ids), _FakeIndexStore(ids)
+
+    client, db_path, storage_dir = _make_client(tmp_path)
+    factory = get_sqlite_session_factory(db_path)
+    repo = SQLiteExtractionRepository(factory)
+    mgr = WorkspaceIndexManager(factory, repo, backend_factory=_FakeIndexBackend())
+    client.app.state.index_manager = mgr
+
+    calls: list[tuple[str, str, bool]] = []
+    real_invalidate = mgr.invalidate_document
+
+    def _spy_invalidate(ws_id: str, doc_id: str) -> None:
+        # Verify document is already gone from SQLite when invalidation fires.
+        with factory() as session:
+            already_deleted = session.get(DocumentRecord, doc_id) is None
+        calls.append((ws_id, doc_id, already_deleted))
+        real_invalidate(ws_id, doc_id)
+
+    monkeypatch.setattr(mgr, "invalidate_document", _spy_invalidate)
+
+    headers, ws1 = _auth_and_workspace(client, "WS1")
+    ws2 = client.post("/api/v1/workspaces", headers=headers, json={"name": "WS2"}).json()[
+        "workspace_id"
+    ]
+    doc_a, job_a = _upload_doc(client, headers, ws1, "a.pdf")
+    doc_b, job_b = _upload_doc(client, headers, ws1, "b.pdf")
+    _seed_extraction(factory, ws1, doc_a)
+    _seed_extraction(factory, ws1, doc_b)
+    _set_job_status(factory, job_a, "ready", "completed")
+    _set_job_status(factory, job_b, "ready", "completed")
+    with factory() as session:
+        for d_id in (doc_a, doc_b):
+            rec = session.get(DocumentRecord, d_id)
+            assert rec is not None
+            rec.processing_state = "ready"
+        session.commit()
+    mgr.rebuild_workspace(ws1)
+
+    # Cross-workspace deletion must NOT invalidate ws1's index.
+    assert (
+        client.delete(f"/api/v1/workspaces/{ws2}/documents/{doc_a}", headers=headers).status_code
+        == 404
+    )
+    assert calls == []
+
+    # Active-job conflict must NOT invalidate.
+    doc_act, _ = _upload_doc(client, headers, ws1, "active.pdf")
+    assert (
+        client.delete(f"/api/v1/workspaces/{ws1}/documents/{doc_act}", headers=headers).status_code
+        == 409
+    )
+    assert calls == []
+
+    # DB commit failure must NOT invalidate.
+    def _fail_commit(self):
+        raise RuntimeError("Simulated commit failure")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Session, "commit", _fail_commit)
+        assert (
+            client.delete(f"/api/v1/workspaces/{ws1}/documents/{doc_a}", headers=headers).status_code
+            == 500
+        )
+    assert calls == []
+
+    # Successful deletion invokes invalidate_document exactly once AFTER commit; doc_b stays eligible.
+    res = client.delete(f"/api/v1/workspaces/{ws1}/documents/{doc_a}", headers=headers)
+    assert res.status_code == 204
+    assert calls == [(ws1, doc_a, True)]
+    scope = mgr.build_authorization_scope(ws1)
+    assert scope.authorized_document_ids == frozenset({doc_b})
+
+    # Post-commit invalidation failure + PDF unlink failure still return 204 and exclude deleted doc.
+    def _fail_invalidate(ws_id: str, doc_id: str) -> None:
+        raise RuntimeError(f"boom at {storage_dir}")
+
+    real_unlink = Path.unlink
+
+    def _fail_pdf_unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.suffix.lower() == ".pdf":
+            raise OSError(f"locked at {storage_dir}")
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(mgr, "invalidate_document", _fail_invalidate)
+    monkeypatch.setattr(Path, "unlink", _fail_pdf_unlink)
+    with caplog.at_level(logging.WARNING, logger="backend.app.services.document_service"):
+        res_b = client.delete(f"/api/v1/workspaces/{ws1}/documents/{doc_b}", headers=headers)
+    assert res_b.status_code == 204
+    assert mgr.build_authorization_scope(ws1).authorized_document_ids == frozenset()
+    assert any(doc_b in r.message and "invalidation failed" in r.message for r in caplog.records)
+    assert all(storage_dir not in r.message for r in caplog.records)

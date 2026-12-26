@@ -32,6 +32,7 @@ from backend.app.schemas.document import (
     ProcessingJobTransitionRequest,
 )
 from backend.app.schemas.validators import validate_processing_job_transition
+from backend.app.services.index_manager import WorkspaceIndexManager
 from backend.app.storage.local_pdf_storage import (
     delete_stored_pdf,
     resolve_stored_pdf_path,
@@ -106,10 +107,12 @@ class SQLiteDocumentService:
         session_factory: sessionmaker[Session],
         storage_root: str,
         max_upload_size_bytes: int,
+        index_manager: WorkspaceIndexManager | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._storage_root = storage_root
         self._max_upload_size_bytes = max_upload_size_bytes
+        self._index_manager = index_manager
 
     def _require_local_workspace(self, session: Session, workspace_id: str) -> WorkspaceRecord:
         safe_ws_id = validate_workspace_id(workspace_id)
@@ -310,6 +313,16 @@ class SQLiteDocumentService:
                     status_code=500,
                 ) from exc
 
+        if self._index_manager is not None:
+            try:
+                self._index_manager.invalidate_document(safe_ws_id, document_id)
+            except Exception as exc:  # noqa: BLE001 - post-commit invalidation must not mask committed delete
+                logger.warning(
+                    "Document %s deleted from database, but index invalidation failed (%s).",
+                    document_id,
+                    type(exc).__name__,
+                )
+
         try:
             delete_stored_pdf(self._storage_root, safe_ws_id, stored_filename)
         except PlatformError as exc:
@@ -397,6 +410,7 @@ def build_sqlite_document_service(
     sqlite_path: str,
     storage_root: str,
     max_upload_size_bytes: int,
+    index_manager: WorkspaceIndexManager | None = None,
 ) -> SQLiteDocumentService:
     """Construct a SQLiteDocumentService backed by SQLite and isolated local storage."""
     session_factory = get_sqlite_session_factory(sqlite_path)
@@ -404,4 +418,5 @@ def build_sqlite_document_service(
         session_factory=session_factory,
         storage_root=storage_root,
         max_upload_size_bytes=max_upload_size_bytes,
+        index_manager=index_manager,
     )

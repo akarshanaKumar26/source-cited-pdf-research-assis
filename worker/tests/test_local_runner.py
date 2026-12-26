@@ -477,3 +477,342 @@ def test_queue_full_deferral_and_shutdown_drain_recover_automatically(tmp_path: 
         assert j4.error_code == INDEXING_NOT_CONFIGURED_CODE
     finally:
         runner.shutdown(timeout_seconds=5.0)
+
+
+class _FakeWorkerStore:
+    def __init__(self, chunk_ids: list[str]) -> None:
+        self.count = len(chunk_ids)
+
+
+class _FakeWorkerIndexBackend:
+    def __init__(self, *, available: bool = True, fail_once: bool = False, on_embed=None) -> None:
+        self.available = available
+        self.fail_once = fail_once
+        self.on_embed = on_embed
+        self.embed_calls = 0
+
+    def is_available(self) -> bool:
+        return self.available
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        self.embed_calls += 1
+        if self.on_embed is not None:
+            self.on_embed()
+        if self.fail_once and self.embed_calls == 1:
+            raise RuntimeError("C:\\secret\\transient embedding failure")
+        return [[1.0, 2.0] for _ in texts]
+
+    def build_stores(self, workspace_id: str, chunks, vectors):
+        ids = [c.chunk_id for c in chunks]
+        return _FakeWorkerStore(ids), _FakeWorkerStore(ids)
+
+
+def test_worker_marks_ready_only_after_validated_indexing(tmp_path: Path) -> None:
+    """Extraction + valid index publication + authorization confirmation marks ready/completed."""
+    from backend.app.services.index_manager import WorkspaceIndexManager
+
+    ws_id, doc_id, job_id, factory, storage_root, _ = _seed(tmp_path)
+    repo = SQLiteExtractionRepository(factory)
+    mgr = WorkspaceIndexManager(factory, repo, backend_factory=_FakeWorkerIndexBackend())
+    runner = LocalBackgroundJobRunner(
+        session_factory=factory,
+        storage_root=storage_root,
+        extraction_repo=repo,
+        extraction_fn=_fake_extract,
+        index_manager=mgr,
+    )
+    runner.start()
+    try:
+        job = _wait_for_terminal(factory, job_id)
+        assert job.status == "ready"
+        assert job.stage == "completed"
+        assert job.error_code is None
+    finally:
+        runner.shutdown(timeout_seconds=5.0)
+
+    with factory() as session:
+        doc = session.get(DocumentRecord, doc_id)
+        assert doc is not None
+        assert doc.processing_state == "ready"
+        assert doc.error_message is None
+    assert mgr.build_authorization_scope(ws_id).authorized_document_ids == frozenset({doc_id})
+
+
+def test_worker_indexing_failure_and_retry_behave_safely(tmp_path: Path) -> None:
+    """Transient indexing failure records failed (non-ready); subsequent retry succeeds."""
+    from backend.app.services.index_manager import WorkspaceIndexManager
+
+    ws_id, doc_id, job_id, factory, storage_root, _ = _seed(tmp_path)
+    repo = SQLiteExtractionRepository(factory)
+    backend = _FakeWorkerIndexBackend(fail_once=True)
+    mgr = WorkspaceIndexManager(factory, repo, backend_factory=backend)
+    runner = LocalBackgroundJobRunner(
+        session_factory=factory,
+        storage_root=storage_root,
+        extraction_repo=repo,
+        extraction_fn=_fake_extract,
+        index_manager=mgr,
+    )
+    runner.start()
+    try:
+        j1 = _wait_for_terminal(factory, job_id)
+        assert j1.status == "failed"
+        assert j1.error_code == "INDEX_BUILD_FAILED"
+        assert j1.error_message is not None and "secret" not in j1.error_message
+        assert mgr.build_authorization_scope(ws_id).authorized_document_ids == frozenset()
+
+        # Retry with a new pending job after transient error clears.
+        with factory() as session:
+            session.add(
+                ProcessingJobRecord(
+                    job_id="job_retry_01",
+                    document_id=doc_id,
+                    document_version=1,
+                    workspace_id=ws_id,
+                    status="pending",
+                    stage="queued",
+                )
+            )
+            session.commit()
+        assert runner.submit_job(ws_id, "job_retry_01") is True
+        j2 = _wait_for_terminal(factory, "job_retry_01")
+        assert j2.status == "ready"
+        assert j2.stage == "completed"
+    finally:
+        runner.shutdown(timeout_seconds=5.0)
+    assert mgr.build_authorization_scope(ws_id).authorized_document_ids == frozenset({doc_id})
+
+
+def test_worker_deleted_version_changed_and_missing_snapshot_never_mark_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deleted doc, replaced version, or missing snapshot entry prevents ready/completed."""
+    from datetime import UTC, datetime
+
+    from backend.app.services.index_manager import WorkspaceIndexManager, WorkspaceIndexSnapshot
+
+    ws_id, doc_del, job_del, factory, storage_root, _ = _seed(tmp_path)
+    repo = SQLiteExtractionRepository(factory)
+
+    # Case 1: Document deleted during indexing cannot become ready.
+    def _delete_doc() -> None:
+        with factory() as session:
+            rec = session.get(DocumentRecord, doc_del)
+            if rec is not None:
+                session.delete(rec)
+                session.commit()
+
+    mgr_del = WorkspaceIndexManager(
+        factory, repo, backend_factory=_FakeWorkerIndexBackend(on_embed=_delete_doc)
+    )
+    runner_del = LocalBackgroundJobRunner(
+        session_factory=factory,
+        storage_root=storage_root,
+        extraction_repo=repo,
+        extraction_fn=_fake_extract,
+        index_manager=mgr_del,
+    )
+    runner_del._process_extraction_job(ws_id, job_del)
+    with factory() as session:
+        assert session.get(DocumentRecord, doc_del) is None
+    assert mgr_del.build_authorization_scope(ws_id).authorized_document_ids == frozenset()
+
+    # Case 2: Version replaced during indexing cannot become ready.
+    _add_doc_and_job(factory, storage_root, ws_id, "doc_ver_race", "job_ver_race", write_pdf=True)
+
+    def _bump_ver() -> None:
+        with factory() as session:
+            rec = session.get(DocumentRecord, "doc_ver_race")
+            assert rec is not None
+            rec.document_version = 2
+            session.commit()
+
+    mgr_ver = WorkspaceIndexManager(
+        factory, repo, backend_factory=_FakeWorkerIndexBackend(on_embed=_bump_ver)
+    )
+    runner_ver = LocalBackgroundJobRunner(
+        session_factory=factory,
+        storage_root=storage_root,
+        extraction_repo=repo,
+        extraction_fn=_fake_extract,
+        index_manager=mgr_ver,
+    )
+    runner_ver._process_extraction_job(ws_id, "job_ver_race")
+    with factory() as session:
+        j_ver = session.get(ProcessingJobRecord, "job_ver_race")
+        d_ver = session.get(DocumentRecord, "doc_ver_race")
+        assert j_ver is not None and j_ver.status == "failed"
+        assert d_ver is not None and d_ver.processing_state == "failed"
+
+    # Case 3: Snapshot missing expected document/version is rejected.
+    _add_doc_and_job(factory, storage_root, ws_id, "doc_miss_snap", "job_miss_snap", write_pdf=True)
+    mgr_miss = WorkspaceIndexManager(factory, repo, backend_factory=_FakeWorkerIndexBackend())
+    empty_snap = WorkspaceIndexSnapshot(
+        workspace_id=ws_id,
+        generation=1,
+        built_at=datetime.now(UTC),
+        document_versions={},
+        chunk_count=0,
+        faiss_store=_FakeWorkerStore([]),
+        bm25_store=_FakeWorkerStore([]),
+    )
+    monkeypatch.setattr(mgr_miss, "rebuild_workspace", lambda *a, **kw: empty_snap)
+    runner_miss = LocalBackgroundJobRunner(
+        session_factory=factory,
+        storage_root=storage_root,
+        extraction_repo=repo,
+        extraction_fn=_fake_extract,
+        index_manager=mgr_miss,
+    )
+    runner_miss._process_extraction_job(ws_id, "job_miss_snap")
+    with factory() as session:
+        j_miss = session.get(ProcessingJobRecord, "job_miss_snap")
+        d_miss = session.get(DocumentRecord, "doc_miss_snap")
+        assert j_miss is not None and j_miss.status == "failed"
+        assert j_miss.error_code == "INDEX_VALIDATION_FAILED"
+        assert d_miss is not None and d_miss.processing_state == "failed"
+
+
+def test_mark_job_ready_guards_status_index_and_late_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R1/R2: guard job.status=='processing', index validity, commit errors, and late failures."""
+    from sqlalchemy.orm import Session
+
+    from backend.app.services.index_manager import WorkspaceIndexManager
+
+    ws_id, doc_id, job_id, factory, storage_root, _ = _seed(tmp_path)
+    repo = SQLiteExtractionRepository(factory)
+    mgr = WorkspaceIndexManager(factory, repo, backend_factory=_FakeWorkerIndexBackend())
+    runner = LocalBackgroundJobRunner(
+        session_factory=factory,
+        storage_root=storage_root,
+        extraction_repo=repo,
+        extraction_fn=_fake_extract,
+        index_manager=mgr,
+    )
+
+    # 1. Job whose status changed from 'processing' to 'failed' cannot be overwritten to 'ready'.
+    runner.claim_job(ws_id, job_id)
+    mgr.rebuild_workspace(ws_id, include_document=(doc_id, 1))
+    with factory() as session:
+        job = session.get(ProcessingJobRecord, job_id)
+        assert job is not None
+        job.status = "failed"
+        job.stage = "failed"
+        session.commit()
+    assert runner._mark_job_ready(ws_id, job_id, doc_id, 1) is False
+    with factory() as session:
+        j_after = session.get(ProcessingJobRecord, job_id)
+        d_after = session.get(DocumentRecord, doc_id)
+        assert j_after is not None and j_after.status == "failed"
+        assert d_after is not None and d_after.processing_state != "ready"
+
+    # 2. Invalidation between index build completion and _mark_job_ready() blocks ready.
+    _add_doc_and_job(factory, storage_root, ws_id, "doc_inv_mid", "job_inv_mid", write_pdf=True)
+    runner.claim_job(ws_id, "job_inv_mid")
+    mgr.rebuild_workspace(ws_id, include_document=("doc_inv_mid", 1))
+    mgr.invalidate_document(ws_id, "doc_inv_mid")
+    assert runner._mark_job_ready(ws_id, "job_inv_mid", "doc_inv_mid", 1) is False
+    with factory() as session:
+        j_inv = session.get(ProcessingJobRecord, "job_inv_mid")
+        d_inv = session.get(DocumentRecord, "doc_inv_mid")
+        assert j_inv is not None and j_inv.status == "processing"
+        assert d_inv is not None and d_inv.processing_state != "ready"
+
+    # 3. DB commit failure during _mark_job_ready() leaves doc non-ready and records failure.
+    _add_doc_and_job(factory, storage_root, ws_id, "doc_commit_err", "job_commit_err", write_pdf=True)
+    real_mark_ready = runner._mark_job_ready
+    commit_fail_once = {"flag": True}
+    real_commit = Session.commit
+
+    def _fail_ready_commit(self: Session) -> None:
+        if commit_fail_once["flag"]:
+            for obj in list(self.dirty):
+                if isinstance(obj, ProcessingJobRecord) and obj.job_id == "job_commit_err" and obj.status == "ready":
+                    commit_fail_once["flag"] = False
+                    raise RuntimeError("C:\\secret\\sqlite commit failed")
+        real_commit(self)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Session, "commit", _fail_ready_commit)
+        runner._process_extraction_job(ws_id, "job_commit_err")
+    with factory() as session:
+        j_ce = session.get(ProcessingJobRecord, "job_commit_err")
+        d_ce = session.get(DocumentRecord, "doc_commit_err")
+        assert j_ce is not None and j_ce.status == "failed"
+        assert d_ce is not None and d_ce.processing_state == "failed"
+        assert j_ce.error_message is not None and "secret" not in j_ce.error_message
+
+    # 4. Late _mark_job_failed() cannot overwrite an already committed ready/completed state.
+    _add_doc_and_job(factory, storage_root, ws_id, "doc_done_ok", "job_done_ok", write_pdf=True)
+    runner._process_extraction_job(ws_id, "job_done_ok")
+    runner._mark_job_failed(ws_id, "job_done_ok", "doc_done_ok", "LATE_ERR", "Late callback")
+    with factory() as session:
+        j_ok = session.get(ProcessingJobRecord, "job_done_ok")
+        d_ok = session.get(DocumentRecord, "doc_done_ok")
+        assert j_ok is not None and j_ok.status == "ready" and j_ok.stage == "completed"
+        assert d_ok is not None and d_ok.processing_state == "ready"
+    assert real_mark_ready is not None
+
+
+def test_hold_document_validity_serializes_ready_commit_and_invalidation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """_meta_lock is held across SQLite ready commit, strictly serializing invalidate_document."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sqlalchemy.orm import Session
+
+    from backend.app.services.index_manager import WorkspaceIndexManager
+
+    ws_id, doc_id, job_id, factory, storage_root, _ = _seed(tmp_path)
+    repo = SQLiteExtractionRepository(factory)
+    mgr = WorkspaceIndexManager(factory, repo, backend_factory=_FakeWorkerIndexBackend())
+    runner = LocalBackgroundJobRunner(
+        session_factory=factory,
+        storage_root=storage_root,
+        extraction_repo=repo,
+        extraction_fn=_fake_extract,
+        index_manager=mgr,
+    )
+    runner.claim_job(ws_id, job_id)
+    mgr.rebuild_workspace(ws_id, include_document=(doc_id, 1))
+
+    # Wrong version cannot become ready.
+    assert runner._mark_job_ready(ws_id, job_id, doc_id, 99) is False
+
+    entered_commit = threading.Event()
+    allow_commit = threading.Event()
+    inv_done = threading.Event()
+    real_commit = Session.commit
+
+    def _paused_ready_commit(self: Session) -> None:
+        for obj in list(self.dirty):
+            if isinstance(obj, ProcessingJobRecord) and obj.job_id == job_id and obj.status == "ready":
+                entered_commit.set()
+                assert allow_commit.wait(timeout=5.0)
+                break
+        real_commit(self)
+
+    def _run_invalidate() -> None:
+        mgr.invalidate_document(ws_id, doc_id)
+        inv_done.set()
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Session, "commit", _paused_ready_commit)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            ready_future = pool.submit(runner._mark_job_ready, ws_id, job_id, doc_id, 1)
+            assert entered_commit.wait(timeout=5.0)
+
+            inv_future = pool.submit(_run_invalidate)
+            # Invalidation MUST block while _meta_lock is held inside the readiness commit.
+            assert inv_done.wait(timeout=0.2) is False
+
+            allow_commit.set()
+            assert ready_future.result(timeout=5.0) is True
+            assert inv_done.wait(timeout=5.0) is True
+            inv_future.result(timeout=5.0)
+
+    # Post-invalidation authorization scope excludes the document.
+    assert mgr.build_authorization_scope(ws_id).authorized_document_ids == frozenset()

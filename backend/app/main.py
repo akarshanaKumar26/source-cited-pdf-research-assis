@@ -16,7 +16,9 @@ from backend.app.core.logging import configure_logging
 from backend.app.core.security import HostAndOriginMiddleware
 from backend.app.core.session import get_local_session_store
 from backend.app.database.session import dispose_all_sqlite_engines, get_sqlite_session_factory
+from backend.app.repositories.extraction_repository import SQLiteExtractionRepository
 from backend.app.schemas.contracts import ErrorResponse
+from backend.app.services.index_manager import WorkspaceIndexManager
 from worker.jobs.local_runner import LocalBackgroundJobRunner
 
 logger = logging.getLogger(__name__)
@@ -35,11 +37,21 @@ async def lifespan(app_instance: FastAPI):
     """Initialize logging and background runner on startup; stop runner before DB disposal."""
     settings = get_settings()
     configure_logging(settings.log_level)
+    session_factory = get_sqlite_session_factory(settings.local_sqlite_path)
+    extraction_repo = SQLiteExtractionRepository(session_factory)
+    index_manager = WorkspaceIndexManager(
+        session_factory=session_factory,
+        extraction_repo=extraction_repo,
+        backend_factory=None,
+    )
     runner = LocalBackgroundJobRunner(
-        session_factory=get_sqlite_session_factory(settings.local_sqlite_path),
+        session_factory=session_factory,
         storage_root=settings.local_storage_dir,
+        extraction_repo=extraction_repo,
+        index_manager=index_manager,
     )
     recovered = runner.start()
+    app_instance.state.index_manager = index_manager
     app_instance.state.job_runner = runner
     logger.info(
         "Backend initialized (%s, recovered_interrupted_jobs=%d)",
@@ -50,6 +62,7 @@ async def lifespan(app_instance: FastAPI):
         yield
     finally:
         runner.shutdown(timeout_seconds=10.0)
+        index_manager.clear()
         dispose_all_sqlite_engines()
         get_local_session_store().clear()
 

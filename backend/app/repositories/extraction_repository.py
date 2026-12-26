@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.errors import (
+    ConflictPlatformError,
     NotFoundPlatformError,
     PlatformError,
     PrivacyBoundaryError,
@@ -284,6 +285,85 @@ class SQLiteExtractionRepository:
                 )
             ).all()
             return [_to_chunk_model(row) for row in rows]
+
+    def list_workspace_ready_chunks(
+        self,
+        workspace_id: str,
+        *,
+        include_document: tuple[str, int] | None = None,
+    ) -> list[tuple[str, int, list[PersistedTextChunk]]]:
+        """Return (document_id, document_version, chunks) for ready local_private documents.
+
+        If ``include_document=(document_id, document_version)`` is supplied, that document
+        version is also included provided it still exists in the same workspace.
+        """
+        safe_ws_id = validate_workspace_id(workspace_id)
+        with self._session_factory() as session:
+            ws = session.get(WorkspaceRecord, safe_ws_id)
+            if ws is None:
+                raise NotFoundPlatformError(
+                    "Workspace not found.",
+                    error_code="WORKSPACE_NOT_FOUND",
+                )
+            if ws.privacy_mode != "local_private":
+                raise PrivacyBoundaryError(
+                    "Only local_private workspaces are enabled.",
+                    error_code="CLOUD_SYNC_NOT_ENABLED",
+                )
+
+            docs = session.scalars(
+                select(DocumentRecord)
+                .where(
+                    DocumentRecord.workspace_id == ws.workspace_id,
+                    DocumentRecord.processing_state == "ready",
+                )
+                .order_by(DocumentRecord.document_id.asc())
+            ).all()
+
+            eligible_versions: dict[str, int] = {
+                doc.document_id: doc.document_version for doc in docs
+            }
+
+            if include_document is not None:
+                inc_doc_id, inc_doc_ver = include_document
+                if inc_doc_ver < 1:
+                    raise ValidationPlatformError(
+                        "document_version must be >= 1.",
+                        error_code="INVALID_DOCUMENT_VERSION",
+                    )
+                inc_doc = session.get(DocumentRecord, inc_doc_id)
+                if inc_doc is None or inc_doc.workspace_id != ws.workspace_id:
+                    raise NotFoundPlatformError(
+                        "Document not found in workspace.",
+                        error_code="DOCUMENT_NOT_FOUND",
+                    )
+                if inc_doc.document_version != inc_doc_ver:
+                    raise ConflictPlatformError(
+                        "Document version does not match current persisted version.",
+                        error_code="DOCUMENT_VERSION_MISMATCH",
+                    )
+                eligible_versions[inc_doc.document_id] = inc_doc.document_version
+
+            if not eligible_versions:
+                return []
+
+            results: list[tuple[str, int, list[PersistedTextChunk]]] = []
+            for doc_id in sorted(eligible_versions):
+                doc_ver = eligible_versions[doc_id]
+                rows = session.scalars(
+                    select(TextChunkRecord)
+                    .where(
+                        TextChunkRecord.workspace_id == ws.workspace_id,
+                        TextChunkRecord.document_id == doc_id,
+                        TextChunkRecord.document_version == doc_ver,
+                    )
+                    .order_by(
+                        TextChunkRecord.page_number.asc(),
+                        TextChunkRecord.chunk_index.asc(),
+                    )
+                ).all()
+                results.append((doc_id, doc_ver, [_to_chunk_model(row) for row in rows]))
+            return results
 
     def delete_document_version(
         self,

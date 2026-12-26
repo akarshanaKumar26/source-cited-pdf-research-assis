@@ -47,6 +47,20 @@ async def get_status(
     else:
         bg_implemented = False
         bg_status = "local_single_worker_unavailable"
+    idx_mgr = getattr(request.app.state, "index_manager", None)
+    if idx_mgr is not None and hasattr(idx_mgr, "is_available"):
+        idx_implemented = bool(idx_mgr.is_available())
+        idx_status = "available" if idx_implemented else "backend_unconfigured"
+    else:
+        idx_implemented = False
+        idx_status = "unavailable"
+    qa_runner = getattr(request.app.state, "qa_runner", None)
+    if qa_runner is not None and hasattr(qa_runner, "is_available"):
+        qa_implemented = bool(qa_runner.is_available())
+        qa_status = "available" if qa_implemented else "unavailable"
+    else:
+        qa_implemented = False
+        qa_status = "unavailable"
     return StatusResponse(
         service=settings.app_name,
         version=settings.app_version,
@@ -86,6 +100,12 @@ async def get_status(
             ),
             "extraction_persistence": CapabilityStatus(
                 implemented=True, status="sqlite_pages_and_chunks_operational"
+            ),
+            "index_manager": CapabilityStatus(
+                implemented=idx_implemented, status=idx_status
+            ),
+            "qa_runner": CapabilityStatus(
+                implemented=qa_implemented, status=qa_status
             ),
             "conversations": CapabilityStatus(
                 implemented=True, status="local_persistence_and_api_operational"

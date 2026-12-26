@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.core.errors import (
@@ -29,6 +29,7 @@ from backend.app.schemas.contracts import (
     ProcessingJob,
     ProcessingStage,
 )
+from backend.app.services.index_manager import WorkspaceIndexManager
 from backend.app.storage.local_pdf_storage import resolve_stored_pdf_path
 from intelligence.pipeline.errors import IntelligenceError
 
@@ -113,6 +114,7 @@ class LocalBackgroundJobRunner:
         storage_root: str,
         extraction_repo: SQLiteExtractionRepository | None = None,
         extraction_fn: ExtractionCallable | None = None,
+        index_manager: WorkspaceIndexManager | None = None,
         max_queue_size: int = 16,
     ) -> None:
         if max_queue_size < 1:
@@ -121,6 +123,7 @@ class LocalBackgroundJobRunner:
         self._storage_root = storage_root
         self._extraction_repo = extraction_repo or SQLiteExtractionRepository(session_factory)
         self._extraction_fn = extraction_fn
+        self._index_manager = index_manager
         self._queue: queue.Queue[tuple[str, ...] | Callable[[], Any] | None] = queue.Queue(
             maxsize=max_queue_size
         )
@@ -345,6 +348,57 @@ class LocalBackgroundJobRunner:
             session.commit()
             return doc_info
 
+    def _update_job_stage(self, workspace_id: str, job_id: str, stage: ProcessingStage) -> None:
+        with self._session_factory() as session:
+            job = session.get(ProcessingJobRecord, job_id)
+            if job is not None and job.workspace_id == workspace_id and job.status == "processing":
+                job.stage = stage
+                session.commit()
+
+    def _mark_job_ready(
+        self,
+        workspace_id: str,
+        job_id: str,
+        document_id: str,
+        document_version: int,
+    ) -> bool:
+        """Atomically recheck SQLite state and hold index validity across readiness commit."""
+        now = datetime.now(UTC)
+        with self._session_factory() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            job = session.get(ProcessingJobRecord, job_id)
+            doc = session.get(DocumentRecord, document_id)
+            if (
+                job is None
+                or job.workspace_id != workspace_id
+                or job.status != "processing"
+                or doc is None
+                or doc.workspace_id != workspace_id
+                or doc.document_version != document_version
+                or self._index_manager is None
+            ):
+                session.rollback()
+                return False
+
+            with self._index_manager.hold_document_validity(
+                workspace_id,
+                document_id,
+                document_version,
+            ) as valid:
+                if not valid:
+                    session.rollback()
+                    return False
+                job.status = "ready"
+                job.stage = "completed"
+                job.error_code = None
+                job.error_message = None
+                job.completed_at = now
+                doc.processing_state = "ready"
+                doc.error_message = None
+                doc.updated_at = now
+                session.commit()
+                return True
+
     def _mark_job_failed(
         self,
         workspace_id: str,
@@ -356,8 +410,12 @@ class LocalBackgroundJobRunner:
         now = datetime.now(UTC)
         safe_message = _sanitize_error_message(error_message, "PDF processing failed.")
         with self._session_factory() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
             job = session.get(ProcessingJobRecord, job_id)
             if job is not None and job.workspace_id == workspace_id:
+                if job.status == "ready":
+                    session.rollback()
+                    return
                 job.status = "failed"
                 job.stage = "failed"
                 job.error_code = error_code[:64]
@@ -366,6 +424,9 @@ class LocalBackgroundJobRunner:
             if document_id is not None:
                 doc = session.get(DocumentRecord, document_id)
                 if doc is not None and doc.workspace_id == workspace_id:
+                    if doc.processing_state == "ready":
+                        session.rollback()
+                        return
                     doc.processing_state = "failed"
                     doc.error_message = safe_message
                     doc.updated_at = now
@@ -395,15 +456,47 @@ class LocalBackgroundJobRunner:
                 chunks=chunks,
                 replace_existing=True,
             )
-            # Honest lifecycle outcome: extraction & chunking are persisted, but embedding and
-            # retrieval indexing are not configured yet. Never mark 'ready' prematurely.
-            self._mark_job_failed(
+            if self._index_manager is None or not self._index_manager.is_available():
+                # Honest lifecycle outcome: extraction & chunking are persisted, but embedding and
+                # retrieval indexing are not configured yet. Never mark 'ready' prematurely.
+                self._mark_job_failed(
+                    workspace_id,
+                    job_id,
+                    document_id,
+                    INDEXING_NOT_CONFIGURED_CODE,
+                    INDEXING_NOT_CONFIGURED_MESSAGE,
+                )
+                return
+
+            self._update_job_stage(workspace_id, job_id, "indexing")
+            snapshot = self._index_manager.rebuild_workspace(
                 workspace_id,
-                job_id,
-                document_id,
-                INDEXING_NOT_CONFIGURED_CODE,
-                INDEXING_NOT_CONFIGURED_MESSAGE,
+                include_document=(document_id, document_version),
             )
+            if snapshot.document_versions.get(
+                document_id
+            ) != document_version or not self._index_manager.is_document_indexed(
+                workspace_id,
+                document_id,
+                document_version,
+            ):
+                self._mark_job_failed(
+                    workspace_id,
+                    job_id,
+                    document_id,
+                    "INDEX_VALIDATION_FAILED",
+                    "Indexed workspace snapshot did not contain the expected document version.",
+                )
+                return
+
+            if not self._mark_job_ready(workspace_id, job_id, document_id, document_version):
+                self._mark_job_failed(
+                    workspace_id,
+                    job_id,
+                    document_id,
+                    "INDEX_BUILD_STALE",
+                    "Document eligibility changed before indexing could complete.",
+                )
         except IntelligenceError as exc:
             self._mark_job_failed(
                 workspace_id,

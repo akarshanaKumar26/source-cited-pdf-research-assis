@@ -2,11 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.errors import PlatformError, ProviderUnavailableError
 from backend.app.core.session import LocalSession, LocalSessionStore, get_local_session_store
+from backend.app.services.authorized_qa_adapter import AuthorizedQAIntelligenceAdapter
 from backend.app.services.conversation_service import (
     SQLiteConversationService,
     build_sqlite_conversation_service,
@@ -64,6 +65,7 @@ def require_local_session(
 
 
 def get_intelligence_adapter(
+    request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> IntelligenceAdapter:
     """Resolve the active intelligence adapter without silent production mocking."""
@@ -76,9 +78,17 @@ def get_intelligence_adapter(
             )
         return DeterministicTestIntelligenceAdapter()
     if mode == "intelligence_package":
-        raise ProviderUnavailableError(
-            "Shared intelligence package integration is not yet wired in Phase 1.",
-            retryable=False,
+        index_manager = getattr(request.app.state, "index_manager", None)
+        if index_manager is None:
+            raise ProviderUnavailableError(
+                "Workspace index manager is not initialized.",
+                error_code="INDEX_UNAVAILABLE",
+                retryable=True,
+            )
+        qa_runner = getattr(request.app.state, "qa_runner", None)
+        return AuthorizedQAIntelligenceAdapter(
+            index_manager=index_manager,
+            qa_runner=qa_runner,
         )
     return UnconfiguredIntelligenceAdapter()
 
@@ -94,13 +104,16 @@ def get_workspace_service(
 
 
 def get_document_service(
+    request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> SQLiteDocumentService:
     """Provide the SQLite-backed document upload and job lifecycle service."""
+    index_manager = getattr(request.app.state, "index_manager", None)
     return build_sqlite_document_service(
         sqlite_path=settings.local_sqlite_path,
         storage_root=settings.local_storage_dir,
         max_upload_size_bytes=settings.max_upload_size_bytes,
+        index_manager=index_manager,
     )
 
 
