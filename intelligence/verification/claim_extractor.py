@@ -8,9 +8,11 @@ import re
 from intelligence.generation.structured_generator import StructuredAnswerDraft
 from intelligence.pipeline.contracts import GeneratedClaim
 
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])|\n+")
+_SENTENCE_SPLIT_RE = re.compile(
+    r"(?<=[.!?])(?<!Dr\.)(?<!Mr\.)(?<!Ms\.)(?<!Fig\.)(?<!vs\.)(?<!e\.g\.)(?<!i\.e\.)(?<!U\.S\.)\s+(?=[A-Z0-9\"'(])|\n+"
+)
 _SEMICOLON_SPLIT_RE = re.compile(r"\s*;\s+")
-_CONJUNCTION_SPLIT_RE = re.compile(r",\s+and\s+", flags=re.IGNORECASE)
+_CONJUNCTION_SPLIT_RE = re.compile(r",\s+(?:and|while|whereas)\s+", flags=re.IGNORECASE)
 _NON_FACTUAL_PREFIXES = (
     "based on the retrieved evidence",
     "according to the provided evidence",

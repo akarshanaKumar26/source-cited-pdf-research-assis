@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Protocol, runtime_checkable
 
@@ -19,11 +20,16 @@ from intelligence.pipeline.errors import (
 from intelligence.retrieval.dense.authorization import RetrievalAuthorizationScope
 from intelligence.verification.consistency import (
     check_claim_consistency,
-    is_claim_relevant_to_question,
 )
 from intelligence.verification.nli_provider import DebertaNLIProvider, NLIScore
 from intelligence.verification.nli_provisioning import PINNED_NLI_MODEL_ID
 from intelligence.verification.policy import VerificationPolicyConfig, classify_nli_and_consistency
+from intelligence.verification.relevance import assess_claim_relevance
+
+_EXPLICIT_ATTR_RE = re.compile(
+    r"\b(Report\s+[A-Z0-9]+|Table\s+\d+|Figure\s+\d+|according\s+to\b)",
+    flags=re.IGNORECASE,
+)
 
 
 @runtime_checkable
@@ -179,18 +185,23 @@ class NLIEvidenceVerifier:
                 policy=self._policy,
             )
 
-            if (
-                state == "supported"
-                and question_text is not None
-                and not is_claim_relevant_to_question(claim.claim_text, question_text)
-            ):
-                state = "insufficient"
-                rationale = "claim_not_relevant_to_question"
+            if state == "supported" and question_text is not None:
+                rel = assess_claim_relevance(
+                    claim.claim_text,
+                    question_text,
+                    cited_evidence_texts=ev_texts,
+                )
+                if not rel.relevant:
+                    state = "insufficient"
+                    rationale = rel.reason
 
-            # Check other authorized evidence for contradictions if claim was provisionally supported
-            # and is not an explicit conflicting-source attribution.
+            # Check other authorized evidence for contradictions only when the claim is an
+            # unattributed assertion about an objective fact. Explicitly source-attributed claims
+            # (e.g. "Report A states X") remain supported even if Report B states Y.
+            is_attributed = bool(_EXPLICIT_ATTR_RE.search(claim.claim_text))
             if (
                 state == "supported"
+                and not is_attributed
                 and all_authorized_evidence
                 and "conflict" not in claim.claim_text.casefold()
                 and "contradict" not in claim.claim_text.casefold()
