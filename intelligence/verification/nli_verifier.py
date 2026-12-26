@@ -6,7 +6,8 @@ import re
 import time
 from typing import Protocol, runtime_checkable
 
-from intelligence.config.settings import ModelProviderConfig
+from intelligence.config.settings import EmbeddingConfig, ModelProviderConfig
+from intelligence.embeddings.interfaces import EmbeddingProvider
 from intelligence.pipeline.contracts import (
     EvidenceReference,
     GeneratedClaim,
@@ -48,10 +49,14 @@ class NLIEvidenceVerifier:
         nli_provider: NLIProviderProtocol | None = None,
         policy: VerificationPolicyConfig | None = None,
         verifier_model_id: str = PINNED_NLI_MODEL_ID,
+        relevance_embedder: EmbeddingProvider | None = None,
+        relevance_embedding_config: EmbeddingConfig | None = None,
     ) -> None:
         self._nli = nli_provider or DebertaNLIProvider(model_id=verifier_model_id)
         self._policy = policy or VerificationPolicyConfig()
         self._verifier_model_id = verifier_model_id
+        self._relevance_embedder = relevance_embedder
+        self._relevance_embedding_config = relevance_embedding_config
 
     def verify_claims(
         self,
@@ -190,6 +195,8 @@ class NLIEvidenceVerifier:
                     claim.claim_text,
                     question_text,
                     cited_evidence_texts=ev_texts,
+                    embedder=self._relevance_embedder,
+                    embedding_config=self._relevance_embedding_config,
                 )
                 if not rel.relevant:
                     state = "insufficient"
