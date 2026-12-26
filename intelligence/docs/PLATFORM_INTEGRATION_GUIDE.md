@@ -59,9 +59,10 @@ vectors: list[list[float]] = embedder.embed_texts(
   bm25_store = BM25SparseStore(k1=1.5, b=0.75)
   bm25_store.add_chunks(workspace_id, chunks)
   ```
-- **Version Isolation & Invalidation:** Whenever a document is deleted, re-uploaded (`document_version + 1`), or workspace permissions change:
-  1. Update `expected_document_versions` in `RetrievalAuthorizationScope` immediately so stale chunks are never returned even before an index rebuild completes.
-  2. Rebuild the derived `FaissVectorStore` and `BM25SparseStore` from active SQLite `TextChunk` rows during background worker maintenance.
+- **Version Isolation & Document Deletion:** Whenever a document is deleted, re-uploaded (`document_version + 1`), or workspace permissions change:
+  1. **Immediate scope enforcement:** Update `RetrievalAuthorizationScope` immediately—remove deleted `document_id`s from `authorized_document_ids` and update `expected_document_versions[document_id] = new_version` so stale or deleted chunks are never returned even before an index rebuild completes.
+  2. **Background rebuild:** Rebuild the derived `FaissVectorStore` and `BM25SparseStore` from active SQLite `TextChunk` rows during background worker maintenance.
+- **Provisional Defaults (`intelligence/config/settings.py`):** `IntelligenceConfig()` freezes dense FAISS retrieval (`method="dense"`, `top_k=5`), `qwen3:1.7b` (`num_ctx=2048`, `think=False`), and mandatory verification (`require_verification=True`) for ordinary QA.
 
 ---
 
