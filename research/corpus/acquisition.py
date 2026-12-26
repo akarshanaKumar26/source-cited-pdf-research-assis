@@ -135,7 +135,14 @@ def acquire_pdf(
                         ),
                     )
                 dest_path.parent.mkdir(parents=True, exist_ok=True)
-                dest_path.write_bytes(content)
+                tmp_path = dest_path.with_suffix(dest_path.suffix + ".tmp")
+                try:
+                    tmp_path.write_bytes(content)
+                    tmp_path.replace(dest_path)
+                except Exception:
+                    if tmp_path.exists():
+                        tmp_path.unlink(missing_ok=True)
+                    raise
                 return AcquisitionResult(
                     document_id=document_id,
                     success=True,

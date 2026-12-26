@@ -1,71 +1,56 @@
-# P7-R2 Corpus Selection, Acquisition & Validation Report
+# P7-R2-F Corpus Selection, Expansion & Final Eligibility Report
 
 **Branch:** `feature/research-corpus`  
-**Local Manifest (Git-ignored):** `research/datasets/corpus_manifest.json` (`sha256`: `af9b1f709cb8e42ae88211c38a82d573f0693d620679a33b8a12d57208cf0f7b`)  
+**Local Manifest (Git-ignored):** `research/datasets/corpus_manifest.json` (`sha256`: `9b52086263b6b806cafe607f4c911de9752b1d3b10695e3eba573d7459821403`)  
 **Synthetic Example (Tracked):** `research/corpus/corpus_manifest.example.json`  
-**Status:** Corpus acquired, quality-assessed, and provisionally split (`24` eligible PDFs across `24` document families and `21` independent clusters). No benchmark questions or model inference executed.
+**Status:** Expanded, licensing-audited, near-duplicate-audited, and provisionally split (`30` eligible PDFs across `30` document families and `27` independent clusters). No benchmark questions or model inference executed.
 
 ---
 
-## 1. Corpus Selection & Eligibility Protocol
-- **Permitted Licenses Only:** U.S. Government Public Domain works (17 U.S.C. § 105: NIST, GAO, NASA NTRS, USGS) and Open-Access `CC-BY-4.0` peer-reviewed articles (PLOS).
-- **Explicit Exclusions:** Restrictive/non-commercial datasets (e.g., FinanceBench open sample), formally retracted articles (`10.1371/journal.pone.0297529`), and files exceeding the 25 MiB (`26,214,400` bytes) acquisition cap (`3` USGS reports: 46.7 MB–182.2 MB).
-- **Quality Gate (Read-Only Intelligence Integration):** Every acquired PDF is assessed via `PyMuPDFExtractor` + `DeterministicTextNormalizer` requiring `>= 50%` usable text pages, `>= 500` normalized characters, `<= 5%` garbled characters, and zero encryption.
+## 1. Corpus Summary Statistics (Observed)
+- **Candidates Investigated:** `37` (`29` initial + `8` P7-R2-F expansion candidates)
+- **Final Eligible Documents:** `30` (`30` distinct `document_family_id`s, `27` independent clusters)
+- **Excluded Candidates:** `7` (`3` USGS PDFs > 25 MiB cap; `2` CBO PDFs returning `HTTP 403`; `1` formally retracted PLOS article; `1` FinanceBench restrictive non-commercial sample)
+- **Total Downloaded Storage (Eligible):** `75,729,316` bytes (~`72.22 MiB` / `75.73 MB`)
+- **Total Pages / Usable Text Pages:** `1,189` total / `1,188` usable (`0` suspected scanned pages)
+- **Language Distribution:** `en`: `30` (100%)
+- **Publishers:** `PLOS` (12), `NIST` (8), `GAO` (4), `NASA NTRS` (4), `USGS` (2)
+- **Domains (10):** `cybersecurity` (6), `energy_engineering` (5), `public_health` (4), `earth_environmental` (4), `ai_governance` (2), `aviation_cybersecurity` (2), `institutional_policy` (2), `agriculture` (2), `demographics` (2), `measurement_metrology` (1)
+- **Provisional Splits (`seed=42`, prior 24 assignments preserved):**
+  - `dev`: `6` documents (`5` independent clusters)
+  - `held_out`: `24` documents (`22` independent clusters, exceeding the `>= 20` target)
 
 ---
 
-## 2. Corpus Summary Statistics (Observed)
-- **Candidates Investigated:** `29`
-- **Successfully Acquired:** `24` (`5` excluded: `3` oversized USGS PDFs > 25 MiB, `1` retracted PLOS article, `1` FinanceBench restrictive license)
-- **Final Eligible Documents:** `24` (`24` distinct `document_family_id`s, `21` independent clusters)
-- **Total Downloaded Storage (Eligible):** `69,147,055` bytes (~`65.94 MiB` / `69.15 MB`)
-- **Total Pages / Usable Text Pages:** `947` total / `946` usable (`0` suspected scanned pages)
-- **Languages:** `en`: `24` (100%)
-- **Publishers:** `NIST` (7), `PLOS` (7), `GAO` (4), `NASA NTRS` (4), `USGS` (2)
-- **Domains:** `cybersecurity` (6), `energy_engineering` (5), `public_health` (4), `earth_environmental` (4), `ai_governance` (2), `aviation_cybersecurity` (2), `institutional_policy` (1)
-- **Provisional Splits (`seed=42`, family/cluster-grouped):**
-  - `dev`: `5` documents (`4` clusters: `grp_fips_security` [2], `nasa_20230009302`, `nasa_20230015788`, `plos_pclm_0000968`)
-  - `held_out`: `19` documents (`17` independent clusters, including `grp_gao_aviation` [2] and `grp_climate_warming` [2])
+## 2. Individual Licensing, Presentation PDF & Near-Duplicate Audits
+- **Individual Licensing Audit:**
+  - **NIST (8):** U.S. Government works under 17 U.S.C. § 105 (`nist.gov/open/copyright...`); no third-party copyright notices found in first-page inspections.
+  - **GAO (4) & USGS (2):** U.S. Government public domain (`gao.gov/about/policies/copyright`, `usgs.gov/.../copyrights-and-credits`); `usgs_fs_2026_3032` explicitly carries a public-domain notice.
+  - **NASA NTRS (4):** U.S. Government / NASA STI publications; `nasa_20205006303` includes a USRA co-author with no separate third-party copyright restriction.
+  - **PLOS (12):** Each article carries an explicit `CC-BY-4.0` open-access license notice on page 1.
+  - **Unresolved licensing issues:** `0` among the 30 accepted PDFs (2 CBO PDFs were excluded on `HTTP 403`; FinanceBench remains excluded under current selection policy without generalizing to all non-commercial research).
+- **Presentation PDF (`nasa_20205006303`) Decision:** **Retained with category restriction.** Pages 3–25 contain complete prose paragraphs (e.g., 1,553–1,773 chars/page on P3–P4); spaced-header slides (P1–P2) and figure-only diagrams are excluded from question authoring.
+- **Near-Duplicate Heuristic Audit (`detect_near_duplicates`):** Checked normalized title token Jaccard (`threshold=0.75`) and 5-gram word-shingle Jaccard (`threshold=0.40`) across all 30 eligible PDFs: **0 pairs flagged** (`[]`). *(Heuristic only, not definitive proof of non-duplication.)*
 
 ---
 
-## 3. Document Inventory & Licensing Register
+## 3. Provisional Evidence-Capacity Matrix *(No Questions Authored Yet)*
 
-| Document ID | Publisher | Year | Pages (Usable/Total) | Domain | License | Split | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `nist_ai_100_1` | NIST | 2023 | 48/48 | `ai_governance` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `nist_sp_800_207` | NIST | 2020 | 59/59 | `cybersecurity` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `nist_sp_800_88r1` | NIST | 2014 | 65/65 | `cybersecurity` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `nist_sp_800_171r2` | NIST | 2020 | 114/114 | `cybersecurity` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `nist_fips_199` | NIST | 2004 | 13/13 | `cybersecurity` | US-Gov-PD (17 USC 105) | `dev` | Eligible |
-| `nist_fips_200` | NIST | 2006 | 17/17 | `cybersecurity` | US-Gov-PD (17 USC 105) | `dev` | Eligible |
-| `nist_sp_800_63_3` | NIST | 2017 | 76/76 | `cybersecurity` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `gao_21_86` | GAO | 2020 | 55/55 | `aviation_cybersecurity` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `gao_26_107693` | GAO | 2026 | 84/84 | `aviation_cybersecurity` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `gao_16_122` | GAO | 2015 | 85/85 | `public_health` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `gao_27_108458` | GAO | 2026 | 70/70 | `ai_governance` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `nasa_20180000927` | NASA NTRS | 2018 | 22/22 | `energy_engineering` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `nasa_20230009302` | NASA NTRS | 2023 | 4/4 | `energy_engineering` | US-Gov-PD (17 USC 105) | `dev` | Eligible |
-| `nasa_20230015788` | NASA NTRS | 2023 | 16/16 | `energy_engineering` | US-Gov-PD (17 USC 105) | `dev` | Eligible |
-| `nasa_20205006303` | NASA NTRS | 2020 | 25/25 | `energy_engineering` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `usgs_sir_2026_5086` | USGS | 2026 | 59/60 | `earth_environmental` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `usgs_fs_2026_3032` | USGS | 2026 | 4/4 | `earth_environmental` | US-Gov-PD (17 USC 105) | `held_out` | Eligible |
-| `plos_pmed_1002599` | PLOS | 2018 | 27/27 | `public_health` | `CC-BY-4.0` | `held_out` | Eligible |
-| `plos_pone_0122310` | PLOS | 2015 | 14/14 | `energy_engineering` | `CC-BY-4.0` | `held_out` | Eligible |
-| `plos_pwat_0000516` | PLOS | 2026 | 20/20 | `earth_environmental` | `CC-BY-4.0` | `held_out` | Eligible |
-| `plos_pone_0081648` | PLOS | 2013 | 26/26 | `earth_environmental` | `CC-BY-4.0` | `held_out` | Eligible |
-| `plos_pmed_1002804` | PLOS | 2019 | 4/4 | `public_health` | `CC-BY-4.0` | `held_out` | Eligible |
-| `plos_pclm_0000968` | PLOS | 2026 | 11/11 | `public_health` | `CC-BY-4.0` | `dev` | Eligible |
-| `plos_pclm_0000370` | PLOS | 2025 | 28/28 | `institutional_policy` | `CC-BY-4.0` | `held_out` | Eligible |
-| `usgs_sir_2026_5062` | USGS | 2026 | 0/0 | `earth_environmental` | US-Gov-PD | `excluded` | Excluded (>25 MiB: 60.5 MB) |
-| `usgs_pp_1894_g` | USGS | 2026 | 0/0 | `earth_environmental` | US-Gov-PD | `excluded` | Excluded (>25 MiB: 182.2 MB) |
-| `usgs_sir_2026_5078` | USGS | 2026 | 0/0 | `earth_environmental` | US-Gov-PD | `excluded` | Excluded (>25 MiB: 46.7 MB) |
-| `plos_pone_0297529_retracted` | PLOS | 2024 | 0/0 | `energy_engineering` | `CC-BY-4.0` | `excluded` | Excluded (retracted article) |
-| `financebench_sample_excluded` | Patronus AI | 2023 | 0/0 | `economics_finance` | Non-Commercial / CC-BY-NC-ND | `excluded` | Excluded (restricted license) |
+| Category | Target | Eligible Sources & Sections / Page Ranges | Est. Distinct Opportunities | Notes / Restrictions |
+| --- | --- | --- | --- | --- |
+| `direct_factual` | 40 | All 30 docs (e.g., `nist_ai_100_1` P1–48, `nist_sp_800_207` P1–59, `gao_21_86` P1–55, PLOS articles) | 120+ | Abundant across `dev` and `held_out`. |
+| `paraphrased` | 30 | `nist_ai_100_1`, `gao_16_122`, `plos_pwat_0000516`, `plos_pclm_0000370`, `plos_pone_0355679` | 65+ | Sufficient across both splits. |
+| `numerical` | 30 | `nist_sp_330_2019` (P1–138), `usgs_sir_2026_5086` (P10–55), `nasa_20180000927`, `plos_pone_0296418`, `plos_pone_0300124` | 75+ | Verified extractable numbers & tables. |
+| `unit_conversion` | 20 | `nist_sp_330_2019` (SI prefixes/units P15–60), `nasa_20180000927`, `nasa_20230009302`, `usgs_sir_2026_5086`, `plos_pone_0122310` | 35+ | Values + units co-extracted in text. |
+| `multi_page` | 20 | `nist_sp_800_171r2` (P1–114), `gao_26_107693` (P1–84), `nist_sp_800_63_3` (P1–76), `plos_pmed_1002599` | 45+ | Requires cross-page synthesis. |
+| `multi_document` | 10 | `grp_fips_security` (`dev`: FIPS 199+200), `grp_gao_aviation` (`held_out`: GAO-21-86 + GAO-26-107693), `grp_climate_warming` (`held_out`: PLOS 0081648 + 1002804) | 15–20 | Kept strictly within single splits. |
+| `contradictory_sources` | 10 | `plos_pclm_0000370` (attributed opposing claims), `grp_gao_aviation` (2020 vs 2026 findings), `grp_climate_warming` (1.5°C vs 2.0°C policy targets) | 12–15 | Tightest category; requires comparable subjects/conditions. |
+| `unanswerable` | 40 | All 30 docs (`dev` + `held_out`) via out-of-scope / absent-metric / plausible-distractor queries | 60+ | Must be validated against authorized scope during annotation. |
 
 ---
 
-## 4. Limitations & Shortfalls
-- **Target Shortfall (Honest Reporting):** `24` eligible PDFs (`17` held-out clusters) were acquired vs. the provisional planning target of `30–40` PDFs (`>= 20` held-out clusters) because `3` USGS reports exceeded the 25 MiB size cap and restrictive/retracted candidates were excluded rather than padding the corpus. Additional lightweight public-domain reports (e.g., CBO/CDC/NREL) can be added in P7-R3 if `>= 20` held-out clusters are desired.
-- **Presentation Slides:** `nasa_20205006303` passed automated text thresholds (`25/25` pages), but presentation-format PDFs can have fragmented bullet layout and should be used cautiously during question authoring.
-- **Distribution Blocker:** `pymupdf==1.28.2` AGPLv3/commercial licensing remains an unresolved application distribution blocker.
+## 4. Reproducibility & Reconstruction
+- **Command:** `tests\.venv\Scripts\python.exe -m research.corpus.build_local_corpus`
+- **Guarantees:** Deterministic `seed=42`, TLS-verified HTTPS downloads, atomic `.tmp` writes, `%PDF-` signature validation, SHA-256 verification, idempotent caching, and `changed_upstream` rejection without silent replacement.
+- **Manifest vs. Corpus Identity:** `corpus_manifest.json` SHA-256 (`9b52086263b6b806cafe607f4c911de9752b1d3b10695e3eba573d7459821403`) verifies local manifest integrity; reproducible corpus identity is anchored by the 30 raw PDF SHA-256s and `normalized_content_sha256`s.
+- **Blockers:** `pymupdf==1.28.2` AGPLv3/commercial licensing remains an unresolved application distribution blocker; `worker/tests` CI coverage remains deferred shared CI maintenance.
