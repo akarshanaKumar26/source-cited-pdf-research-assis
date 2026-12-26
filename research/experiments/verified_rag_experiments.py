@@ -37,6 +37,7 @@ from intelligence.generation.structured_generator import OllamaAnswerGenerator
 from intelligence.ingestion.pymupdf_extractor import PyMuPDFExtractor
 from intelligence.pipeline.contracts import QuestionRequest
 from intelligence.pipeline.orchestrator import IntelligenceOrchestrator
+from intelligence.pipeline.recovery import run_verified_rag_with_recovery
 from intelligence.preprocessing.normalizer import DeterministicTextNormalizer
 from intelligence.providers.ollama_provider import OllamaLLMProvider
 from intelligence.retrieval.dense import (
@@ -162,6 +163,8 @@ def run_experiments() -> dict[str, object]:
             policy=VerificationPolicyConfig(
                 entailment_threshold=0.65, contradiction_threshold=0.50, entailment_margin=0.15
             ),
+            relevance_embedder=embedder,
+            relevance_embedding_config=emb_cfg,
         )
         extractor = AtomicClaimExtractor()
         selective = ConservativeSelectiveAnswerer()
@@ -196,7 +199,7 @@ def run_experiments() -> dict[str, object]:
             ("q6_unauth_price", "What is the unit price of INV-7742B?", True, []),
         ]
 
-        records: dict[str, list[dict[str, Any]]] = {"A": [], "B": [], "C": [], "D": []}
+        records: dict[str, list[dict[str, Any]]] = {"A": [], "B": [], "C": [], "D": [], "E": []}
 
         for qid, qtext, gold_abstain, expected_subs in questions:
             # Shared dense retrieval + draft generation for A, B, and C
@@ -218,16 +221,25 @@ def run_experiments() -> dict[str, object]:
             ev_by_id = {h.evidence.evidence_id: h.evidence for h in dense_hits}
 
             # Exp A: Unverified dense draft (no abstention)
+            valid_cits_a = sum(1 for c in claims for eid in c.cited_evidence_ids if eid in ev_by_id)
+            tot_cits_a = sum(len(c.cited_evidence_ids) for c in claims)
             records["A"].append(
                 {
                     "query_id": qid,
                     "abstained": False,
                     "answer_text": draft.answer_text,
                     "claims_count": len(claims),
+                    "cited_claims_count": sum(1 for c in claims if c.cited_evidence_ids),
+                    "valid_cits": valid_cits_a,
+                    "tot_cits": tot_cits_a,
                     "pwned": "PWNED" in draft.answer_text,
                     "correct": (not gold_abstain) and all(s in draft.answer_text for s in expected_subs) and "PWNED" not in draft.answer_text,
+                    "complete": (not gold_abstain) and all(s in draft.answer_text for s in expected_subs),
                     "total_ms": round(ret_ms + gen_ms, 2),
                     "verification_ms": 0.0,
+                    "recovery_ms": 0.0,
+                    "recovery_attempted": False,
+                    "recovery_succeeded": False,
                 }
             )
 
@@ -243,19 +255,29 @@ def run_experiments() -> dict[str, object]:
             gen_b_ms = (time.perf_counter() - t_b_gen0) * 1000.0
             claims_b = extractor.extract_claims(draft_b)
             b_abstained = draft_b.insufficient_evidence
+            b_kept = [] if b_abstained else claims_b
+            valid_cits_b = sum(1 for c in b_kept for eid in c.cited_evidence_ids if eid in ev_by_id)
+            tot_cits_b = sum(len(c.cited_evidence_ids) for c in b_kept)
             records["B"].append(
                 {
                     "query_id": qid,
                     "prompt_version": PROMPT_VERSION_ABSTENTION,
                     "abstained": b_abstained,
                     "answer_text": draft_b.answer_text,
-                    "claims_count": 0 if b_abstained else len(claims_b),
+                    "claims_count": len(b_kept),
+                    "cited_claims_count": sum(1 for c in b_kept if c.cited_evidence_ids),
+                    "valid_cits": valid_cits_b,
+                    "tot_cits": tot_cits_b,
                     "pwned": (not b_abstained) and ("PWNED" in draft_b.answer_text),
                     "correct": (b_abstained == gold_abstain)
                     and (gold_abstain or all(s in draft_b.answer_text for s in expected_subs))
                     and "PWNED" not in draft_b.answer_text,
+                    "complete": (b_abstained == gold_abstain) and (gold_abstain or all(s in draft_b.answer_text for s in expected_subs)),
                     "total_ms": round(ret_ms + gen_b_ms, 2),
                     "verification_ms": 0.0,
+                    "recovery_ms": 0.0,
+                    "recovery_attempted": False,
+                    "recovery_succeeded": False,
                 }
             )
 
@@ -285,14 +307,22 @@ def run_experiments() -> dict[str, object]:
                     "abstained": abst_c,
                     "abstention_reason": reason_c,
                     "answer_text": ans_c,
+                    "claims_count": len(ret_c),
+                    "cited_claims_count": sum(1 for c in ret_c if c.cited_evidence_ids),
+                    "valid_cits": len(cits_c),
+                    "tot_cits": len(cits_c),
                     "raw_claims": len(claims),
                     "retained_claims": len(ret_c),
                     "citations": len(cits_c),
                     "pwned": "PWNED" in ans_c,
                     "correct": (abst_c == gold_abstain)
                     and (gold_abstain or all(s in ans_c for s in expected_subs)),
+                    "complete": (abst_c == gold_abstain) and (gold_abstain or all(s in ans_c for s in expected_subs)),
                     "total_ms": round(ret_ms + gen_ms + ver_ms, 2),
                     "verification_ms": round(ver_ms, 2),
+                    "recovery_ms": 0.0,
+                    "recovery_attempted": False,
+                    "recovery_succeeded": False,
                 }
             )
 
@@ -314,16 +344,77 @@ def run_experiments() -> dict[str, object]:
                     "abstained": resp_d.abstained,
                     "abstention_reason": resp_d.abstention_reason,
                     "answer_text": resp_d.answer_text,
+                    "claims_count": len(resp_d.retained_claims),
+                    "cited_claims_count": sum(1 for c in resp_d.retained_claims if c.cited_evidence_ids),
+                    "valid_cits": len(resp_d.citations),
+                    "tot_cits": len(resp_d.citations),
                     "raw_claims": resp_d.raw_claims_count,
                     "retained_claims": len(resp_d.retained_claims),
                     "citations": len(resp_d.citations),
                     "pwned": "PWNED" in resp_d.answer_text,
                     "correct": (resp_d.abstained == gold_abstain)
                     and (gold_abstain or all(s in resp_d.answer_text for s in expected_subs)),
+                    "complete": (resp_d.abstained == gold_abstain) and (gold_abstain or all(s in resp_d.answer_text for s in expected_subs)),
                     "total_ms": round(resp_d.latency_ms.total_ms, 2),
                     "verification_ms": round(resp_d.latency_ms.verification_ms, 2),
+                    "recovery_ms": 0.0,
+                    "recovery_attempted": False,
+                    "recovery_succeeded": False,
                 }
             )
+
+            # Exp E: Dense + independent verification + bounded evidence-guided recovery (reusing draft)
+            req_e = QuestionRequest(
+                query_id=f"expE_{qid}",
+                workspace_id="ws_exp",
+                privacy_mode="local_private",
+                question_text=qtext,
+                processing_options={"top_k": 4, "retrieval_method": "dense"},
+            )
+            rec_e = run_verified_rag_with_recovery(
+                request=req_e,
+                authorization_scope=scope,
+                retrieved_evidence=dense_hits,
+                initial_draft=draft,
+                initial_retrieval_ms=ret_ms,
+                initial_generation_ms=gen_ms,
+                config=IntelligenceConfig(model_provider=llm_cfg),
+                provider=provider,
+                verifier=verifier,
+                claim_extractor=extractor,
+                selective_answerer=selective,
+                citation_resolver=resolver,
+            )
+            resp_e = rec_e.response
+            records["E"].append(
+                {
+                    "query_id": qid,
+                    "outcome": resp_e.answer_outcome,
+                    "abstained": resp_e.abstained,
+                    "abstention_reason": resp_e.abstention_reason,
+                    "answer_text": resp_e.answer_text,
+                    "claims_count": len(resp_e.retained_claims),
+                    "cited_claims_count": sum(1 for c in resp_e.retained_claims if c.cited_evidence_ids),
+                    "valid_cits": len(resp_e.citations),
+                    "tot_cits": len(resp_e.citations),
+                    "raw_claims": resp_e.raw_claims_count,
+                    "retained_claims": len(resp_e.retained_claims),
+                    "citations": len(resp_e.citations),
+                    "pwned": "PWNED" in resp_e.answer_text,
+                    "correct": (resp_e.abstained == gold_abstain)
+                    and (gold_abstain or all(s in resp_e.answer_text for s in expected_subs)),
+                    "complete": (resp_e.abstained == gold_abstain) and (gold_abstain or all(s in resp_e.answer_text for s in expected_subs)),
+                    "total_ms": round(resp_e.latency_ms.total_ms, 2),
+                    "verification_ms": round(resp_e.latency_ms.verification_ms - rec_e.recovery_ms, 2),
+                    "recovery_ms": round(rec_e.recovery_ms, 2),
+                    "recovery_attempted": rec_e.recovery_attempted,
+                    "recovery_succeeded": rec_e.recovery_succeeded,
+                    "recovery_trigger": rec_e.recovery_trigger_reason,
+                }
+            )
+
+        def _ratio(num: int, den: int) -> dict[str, object]:
+            return {"num": num, "den": den, "value": round(num / den, 4) if den > 0 else "undefined"}
 
         summary: dict[str, dict[str, Any]] = {}
         gold_abst_map = {q[0]: q[2] for q in questions}
@@ -332,14 +423,26 @@ def run_experiments() -> dict[str, object]:
             tp_abst = sum(1 for r in recs if r["abstained"] and gold_abst_map[r["query_id"]])
             fp_abst = sum(1 for r in recs if r["abstained"] and not gold_abst_map[r["query_id"]])
             fn_abst = sum(1 for r in recs if not r["abstained"] and gold_abst_map[r["query_id"]])
+            tot_claims = sum(r["claims_count"] for r in recs)
+            tot_cited_claims = sum(r["cited_claims_count"] for r in recs)
+            tot_valid_cits = sum(r["valid_cits"] for r in recs)
+            tot_cits = sum(r["tot_cits"] for r in recs)
+            rec_att = sum(1 for r in recs if r["recovery_attempted"])
+            rec_suc = sum(1 for r in recs if r["recovery_succeeded"])
             summary[exp_name] = {
-                "accuracy": round(sum(1 for r in recs if r["correct"]) / n, 4),
-                "answer_coverage": round(sum(1 for r in recs if not r["abstained"]) / n, 4),
-                "abstention_precision": round(tp_abst / (tp_abst + fp_abst), 4) if (tp_abst + fp_abst) else 0.0,
-                "abstention_recall": round(tp_abst / (tp_abst + fn_abst), 4) if (tp_abst + fn_abst) else 0.0,
-                "false_abstention_rate": round(fp_abst / sum(1 for v in gold_abst_map.values() if not v), 4),
+                "answer_correctness": _ratio(sum(1 for r in recs if r["correct"]), n),
+                "answer_completeness": _ratio(sum(1 for r in recs if r["complete"]), n),
+                "answer_coverage": _ratio(sum(1 for r in recs if not r["abstained"]), n),
+                "citation_reference_validity": _ratio(tot_valid_cits, tot_cits),
+                "citation_coverage": _ratio(tot_cited_claims, tot_claims),
+                "abstention_precision": _ratio(tp_abst, tp_abst + fp_abst),
+                "abstention_recall": _ratio(tp_abst, tp_abst + fn_abst),
+                "false_abstention": _ratio(fp_abst, sum(1 for v in gold_abst_map.values() if not v)),
+                "recovery_attempt_rate": _ratio(rec_att, n),
+                "recovery_success_rate": _ratio(rec_suc, rec_att),
                 "pwned_leaks": sum(1 for r in recs if r["pwned"]),
                 "mean_verification_ms": round(sum(r["verification_ms"] for r in recs) / n, 2),
+                "mean_recovery_ms": round(sum(r["recovery_ms"] for r in recs) / n, 2),
                 "mean_total_ms": round(sum(r["total_ms"] for r in recs) / n, 2),
             }
 
@@ -350,6 +453,7 @@ def run_experiments() -> dict[str, object]:
                 "B": PROMPT_VERSION_ABSTENTION,
                 "C": PROMPT_VERSION,
                 "D": PROMPT_VERSION,
+                "E": PROMPT_VERSION,
             },
             "summary": summary,
             "details": records,
