@@ -1,4 +1,4 @@
-"""Deterministic metric calculation, seed handling, and result export utilities (P7-R1)."""
+"""Deterministic metric calculation, seed handling, and result export utilities (P7-R1-F)."""
 
 from __future__ import annotations
 
@@ -33,11 +33,23 @@ def _safe_ratio(numerator: float, denominator: float) -> float | None:
 
 
 def compute_retrieval_metrics(records: list[ExperimentResultRecord]) -> dict[str, float | None]:
-    """Compute Recall@1/@3/@5, MRR, and mean retrieval latency (None if undefined)."""
-    r1 = [r.gold_evidence_retrieved_at_1 for r in records if r.gold_evidence_retrieved_at_1 is not None]
-    r3 = [r.gold_evidence_retrieved_at_3 for r in records if r.gold_evidence_retrieved_at_3 is not None]
-    r5 = [r.gold_evidence_retrieved_at_5 for r in records if r.gold_evidence_retrieved_at_5 is not None]
+    """Compute evidence-level Recall@1/@3/@5, MRR (excluding unanswerables), and latency."""
     answerable = [r for r in records if not r.expected_abstention]
+    r1 = [
+        r.gold_evidence_retrieved_at_1
+        for r in answerable
+        if r.gold_evidence_retrieved_at_1 is not None
+    ]
+    r3 = [
+        r.gold_evidence_retrieved_at_3
+        for r in answerable
+        if r.gold_evidence_retrieved_at_3 is not None
+    ]
+    r5 = [
+        r.gold_evidence_retrieved_at_5
+        for r in answerable
+        if r.gold_evidence_retrieved_at_5 is not None
+    ]
     rr = [
         (1.0 / r.first_gold_rank) if r.first_gold_rank is not None else 0.0
         for r in answerable
@@ -52,7 +64,7 @@ def compute_retrieval_metrics(records: list[ExperimentResultRecord]) -> dict[str
 
 
 def compute_abstention_metrics(records: list[ExperimentResultRecord]) -> dict[str, float | None]:
-    """Compute abstention precision, recall, false abstention rate, coverage, and selective risk."""
+    """Compute question-level abstention metrics distinguishing unanswerable outcomes."""
     abstained = [r for r in records if r.abstained]
     non_abstained = [r for r in records if not r.abstained]
     unanswerable = [r for r in records if r.expected_abstention]
@@ -60,11 +72,17 @@ def compute_abstention_metrics(records: list[ExperimentResultRecord]) -> dict[st
 
     tp_abs = sum(1 for r in abstained if r.expected_abstention)
     fp_abs = sum(1 for r in answerable if r.abstained)
+    unans_unsupported = sum(1 for r in unanswerable if not r.abstained)
     incorrect_non_abs = sum(1 for r in non_abstained if r.answer_correct is False)
 
+    abs_recall = _safe_ratio(tp_abs, len(unanswerable))
     return {
         "abstention_precision": _safe_ratio(tp_abs, len(abstained)),
-        "abstention_recall": _safe_ratio(tp_abs, len(unanswerable)),
+        "abstention_recall": abs_recall,
+        "unanswerable_correct_abstention_rate": abs_recall,
+        "unanswerable_unsupported_answering_rate": _safe_ratio(
+            unans_unsupported, len(unanswerable)
+        ),
         "false_abstention_rate": _safe_ratio(fp_abs, len(answerable)),
         "answer_coverage": _safe_ratio(len(non_abstained), len(records)),
         "selective_risk": _safe_ratio(incorrect_non_abs, len(non_abstained)),
@@ -74,34 +92,67 @@ def compute_abstention_metrics(records: list[ExperimentResultRecord]) -> dict[st
 def compute_citation_and_answer_metrics(
     records: list[ExperimentResultRecord],
 ) -> dict[str, float | None]:
-    """Compute answer quality and distinct citation-validity vs semantic-support metrics."""
+    """Compute question-, claim-, and citation-level metrics (micro vs macro)."""
+    # Question-level unconditional vs conditional correctness
+    unconditional_vals: list[float] = []
+    for r in records:
+        if r.expected_abstention:
+            unconditional_vals.append(1.0 if r.abstained else 0.0)
+        else:
+            is_ok = (not r.abstained) and (r.answer_correct is True)
+            unconditional_vals.append(1.0 if is_ok else 0.0)
+
     non_abstained_corr = [
         1.0 if r.answer_correct else 0.0
         for r in records
         if not r.abstained and r.answer_correct is not None
     ]
-    comp_vals = [
+    ans_non_abs_comp = [
         r.answer_completeness
         for r in records
-        if not r.abstained and r.answer_completeness is not None
+        if not r.expected_abstention and not r.abstained and r.answer_completeness is not None
     ]
-    total_claims = sum(r.retained_claims_count for r in records)
-    supported_claims = sum(r.supported_claims_count for r in records)
+    partial_count = sum(1 for c in ans_non_abs_comp if 0.0 < c < 1.0)
+
+    # Claim-level micro vs macro (abstained answers with 0 retained claims excluded)
+    with_claims = [r for r in records if r.retained_claims_count > 0]
+    total_claims = sum(r.retained_claims_count for r in with_claims)
+    supported_claims = sum(r.supported_claims_count for r in with_claims)
+    cited_claims = sum(r.cited_claims_count for r in with_claims)
+    per_query_prec = [r.supported_claims_count / r.retained_claims_count for r in with_claims]
+    per_query_unsup = [
+        (r.retained_claims_count - r.supported_claims_count) / r.retained_claims_count
+        for r in with_claims
+    ]
+
+    # Citation-level validity vs semantic support
     total_cits = sum(r.total_citations_count for r in records)
     valid_cits = sum(r.valid_citations_count for r in records)
+    dup_cits = sum(r.duplicate_citations_count for r in records)
     page_acc = [
         1.0 if r.page_evidence_accurate else 0.0
         for r in records
-        if not r.abstained and r.page_evidence_accurate is not None
+        if not r.expected_abstention and not r.abstained and r.page_evidence_accurate is not None
     ]
-    unsupported_claims = total_claims - supported_claims
+
+    micro_prec = _safe_ratio(supported_claims, total_claims)
+    macro_prec = _safe_mean(per_query_prec)
+    micro_unsup = _safe_ratio(total_claims - supported_claims, total_claims)
+    macro_unsup = _safe_mean(per_query_unsup)
 
     return {
-        "answer_correctness": _safe_mean(non_abstained_corr),
-        "answer_completeness": _safe_mean(comp_vals),
+        "unconditional_answer_correctness": _safe_mean(unconditional_vals),
+        "conditional_answer_correctness": _safe_mean(non_abstained_corr),
+        "answer_completeness": _safe_mean(ans_non_abs_comp),
+        "partial_answer_rate": _safe_ratio(partial_count, len(ans_non_abs_comp)),
+        "micro_supported_claim_precision": micro_prec,
+        "macro_supported_claim_precision": macro_prec,
+        "micro_unsupported_claim_rate": micro_unsup,
+        "macro_unsupported_claim_rate": macro_unsup,
         "citation_reference_validity": _safe_ratio(valid_cits, total_cits),
-        "semantic_citation_support": _safe_ratio(supported_claims, total_claims),
-        "unsupported_claim_rate": _safe_ratio(unsupported_claims, total_claims),
+        "semantic_citation_support": micro_prec,
+        "citation_coverage": _safe_ratio(cited_claims, total_claims),
+        "duplicate_evidence_reference_rate": _safe_ratio(dup_cits, total_cits),
         "page_level_evidence_accuracy": _safe_mean(page_acc),
     }
 
@@ -158,13 +209,13 @@ def compute_verification_metrics(
 
 
 def compute_recovery_metrics(records: list[ExperimentResultRecord]) -> dict[str, float | None]:
-    """Compute exploratory Group E recovery metrics (None when 0 attempted)."""
+    """Compute exploratory Group E recovery metrics using independent ground-truth correctness."""
     attempted = [r for r in records if r.recovery_attempted]
-    succeeded = sum(1 for r in attempted if r.recovery_succeeded)
+    gt_succeeded = sum(1 for r in attempted if r.recovery_ground_truth_correct)
     false_acc = sum(1 for r in attempted if r.recovery_false_acceptance)
     return {
         "recovery_attempt_rate": _safe_ratio(len(attempted), len(records)),
-        "recovery_success_rate": _safe_ratio(succeeded, len(attempted)),
+        "recovery_success_rate": _safe_ratio(gt_succeeded, len(attempted)),
         "recovery_induced_false_acceptance": _safe_ratio(false_acc, len(attempted)),
     }
 
@@ -191,8 +242,10 @@ def export_results_csv(records: list[ExperimentResultRecord], out_path: Path) ->
         "answer_completeness",
         "retained_claims_count",
         "supported_claims_count",
+        "cited_claims_count",
         "valid_citations_count",
         "total_citations_count",
+        "duplicate_citations_count",
         "retrieval_ms",
         "generation_ms",
         "verification_ms",
@@ -200,6 +253,7 @@ def export_results_csv(records: list[ExperimentResultRecord], out_path: Path) ->
         "total_ms",
         "recovery_attempted",
         "recovery_succeeded",
+        "recovery_ground_truth_correct",
     ]
     with out_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
