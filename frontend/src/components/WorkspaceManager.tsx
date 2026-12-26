@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { PdfViewer } from "@/components/PdfViewer";
+import { ConversationPanel } from "@/components/ConversationPanel";
+import { PdfViewer, type PdfPageJumpRequest } from "@/components/PdfViewer";
 import {
   ErrorBanner,
   LoadingBanner,
@@ -13,6 +14,7 @@ import { FRONTEND_CONFIG } from "@/lib/config";
 import type {
   DocumentMetadata,
   ErrorResponse,
+  EvidenceReference,
   WorkspaceResponse,
 } from "@/types/contracts";
 
@@ -21,6 +23,9 @@ export function WorkspaceManager() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [documents, setDocuments] = useState<DocumentMetadata[]>([]);
   const [viewingDoc, setViewingDoc] = useState<DocumentMetadata | null>(null);
+  const [pageJumpRequest, setPageJumpRequest] =
+    useState<PdfPageJumpRequest | null>(null);
+  const [citationError, setCitationError] = useState<string | null>(null);
   const [docsLoading, setDocsLoading] = useState(false);
   const [docsError, setDocsError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -36,6 +41,7 @@ export function WorkspaceManager() {
   );
 
   const docsRequestSeqRef = useRef(0);
+  const jumpRequestSeqRef = useRef(0);
   const selectedIdRef = useRef<string | null>(selectedId);
   const mountedRef = useRef(true);
 
@@ -128,6 +134,8 @@ export function WorkspaceManager() {
   useEffect(() => {
     docsRequestSeqRef.current += 1;
     setViewingDoc(null);
+    setPageJumpRequest(null);
+    setCitationError(null);
     setDocsError(null);
     if (selectedId) {
       void loadDocuments(selectedId);
@@ -136,6 +144,41 @@ export function WorkspaceManager() {
       setDocsLoading(false);
     }
   }, [selectedId, loadDocuments]);
+
+  const handleOpenCitation = useCallback(
+    (evidence: EvidenceReference) => {
+      const targetDoc = documents.find(
+        (d) => d.document_id === evidence.document_id
+      );
+      if (!targetDoc) {
+        setCitationError(
+          `Cited document "${evidence.document_id}" is not available in the selected workspace.`
+        );
+        return;
+      }
+      if (targetDoc.document_version !== evidence.document_version) {
+        setCitationError(
+          `Version mismatch for "${targetDoc.filename}": citation references v${evidence.document_version}, but the workspace holds v${targetDoc.document_version}.`
+        );
+        return;
+      }
+      if (!Number.isInteger(evidence.page_number) || evidence.page_number < 1) {
+        setCitationError(
+          `Invalid citation page number (${String(evidence.page_number)}) for "${targetDoc.filename}".`
+        );
+        return;
+      }
+      setCitationError(null);
+      setViewingDoc(targetDoc);
+      setPageJumpRequest({
+        documentId: targetDoc.document_id,
+        documentVersion: targetDoc.document_version,
+        page: evidence.page_number,
+        requestId: ++jumpRequestSeqRef.current,
+      });
+    },
+    [documents]
+  );
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -450,7 +493,11 @@ export function WorkspaceManager() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => setViewingDoc(doc)}
+                            onClick={() => {
+                              setPageJumpRequest(null);
+                              setCitationError(null);
+                              setViewingDoc(doc);
+                            }}
                             className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-100"
                           >
                             {isViewing ? "Viewing" : "View PDF"}
@@ -463,15 +510,37 @@ export function WorkspaceManager() {
               )}
             </div>
 
+            {citationError && (
+              <div className="mt-4">
+                <ErrorBanner
+                  title="Unable to open cited document"
+                  message={citationError}
+                />
+              </div>
+            )}
+
             {viewingDoc && (
               <PdfViewer
                 workspaceId={selectedWorkspace.workspace_id}
                 documentId={viewingDoc.document_id}
+                documentVersion={viewingDoc.document_version}
                 filename={viewingDoc.filename}
-                onClose={() => setViewingDoc(null)}
+                pageJumpRequest={pageJumpRequest}
+                onClose={() => {
+                  setViewingDoc(null);
+                  setPageJumpRequest(null);
+                  setCitationError(null);
+                }}
               />
             )}
           </div>
+
+          <ConversationPanel
+            key={selectedWorkspace.workspace_id}
+            workspaceId={selectedWorkspace.workspace_id}
+            documents={documents}
+            onOpenCitation={handleOpenCitation}
+          />
         </>
       )}
     </section>
