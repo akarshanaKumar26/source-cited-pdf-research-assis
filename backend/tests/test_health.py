@@ -1,4 +1,4 @@
-"""Automated tests for backend health and Phase 1 status endpoints."""
+"""Automated tests for backend health and platform status endpoints."""
 
 from fastapi.testclient import TestClient
 
@@ -17,17 +17,43 @@ def test_health_endpoint_returns_ok() -> None:
     assert "version" in data
 
 
-def test_status_endpoint_reports_phase_two_b_truthfully() -> None:
-    """Verify /api/v1/status reports Phase 2-B and does not claim unimplemented AI features."""
+def test_status_endpoint_reports_platform_capabilities_truthfully() -> None:
+    """Verify /api/v1/status accurately reports Phase 2-D-2 and unimplemented capabilities."""
     response = client.get("/api/v1/status")
     assert response.status_code == 200
     data = response.json()
-    assert "Phase 2-B" in data["phase"]
+    assert "Phase 2-D-2" in data["phase"]
     assert data["default_privacy_mode"] == "local_private"
     assert data["intelligence_is_mock"] is False
-    assert data["capabilities"]["api_foundation"]["implemented"] is True
-    assert data["capabilities"]["contract_validation"]["implemented"] is True
-    assert data["capabilities"]["database_persistence"]["implemented"] is True
-    assert data["capabilities"]["pdf_ingestion"]["implemented"] is False
-    assert data["capabilities"]["llm_inference"]["implemented"] is False
-    assert data["capabilities"]["claim_verification"]["implemented"] is False
+
+    caps = data["capabilities"]
+    assert caps["api_foundation"]["implemented"] is True
+    assert caps["contract_validation"]["implemented"] is True
+
+    # Local session auth is implemented; cloud auth and sync remain disabled
+    assert caps["authentication"] == {
+        "implemented": True,
+        "status": "local_session_operational",
+    }
+    assert caps["cloud_authentication"]["implemented"] is False
+    assert caps["cloud_sync"]["implemented"] is False
+
+    # Implemented local-private platform capabilities
+    assert caps["workspaces"]["implemented"] is True
+    assert caps["documents"]["implemented"] is True
+    assert caps["pdf_content"]["implemented"] is True
+    assert caps["processing_jobs"]["implemented"] is True
+    assert caps["conversations"]["implemented"] is True
+    assert caps["database_persistence"] == {
+        "implemented": True,
+        "status": "sqlite_local_operational",
+    }
+
+    # Unimplemented background runner, ingestion, live QA, and independent authorization
+    assert caps["background_processing"]["implemented"] is False
+    assert caps["pdf_ingestion"]["implemented"] is False
+    assert caps["question_answering"]["implemented"] is False
+    assert caps["retrieval"]["implemented"] is False
+    assert caps["llm_inference"]["implemented"] is False
+    assert caps["claim_verification"]["implemented"] is False
+    assert caps["evidence_authorization"]["implemented"] is False

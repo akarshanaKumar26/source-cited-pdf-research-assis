@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Source-Cited PDF Research Assistant"
     app_env: str = "development"
-    app_phase: str = "Phase 2-B: PDF Upload, Local Storage & Processing Lifecycle"
+    app_phase: str = "Phase 2-D-2: Workspace Conversations, PDF Viewer & Local-Private APIs"
     app_version: str = "0.1.0"
     log_level: str = "INFO"
 

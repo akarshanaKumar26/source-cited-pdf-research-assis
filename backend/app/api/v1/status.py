@@ -1,4 +1,4 @@
-"""Version 1 status endpoint reporting honest Phase 1 capabilities."""
+"""Version 1 status endpoint reporting truthful platform capabilities."""
 
 from typing import Annotated
 
@@ -54,13 +54,41 @@ async def get_status(
                 implemented=adapter.is_mock,
                 status=str(adapter_health.get("status", "not_implemented")),
             ),
-            "authentication": CapabilityStatus(implemented=False, status="not_implemented"),
+            "authentication": CapabilityStatus(
+                implemented=True, status="local_session_operational"
+            ),
+            "cloud_authentication": CapabilityStatus(
+                implemented=False, status="not_implemented"
+            ),
+            "cloud_sync": CapabilityStatus(implemented=False, status="not_enabled"),
+            "workspaces": CapabilityStatus(
+                implemented=True, status="local_private_operational"
+            ),
+            "documents": CapabilityStatus(
+                implemented=True, status="local_upload_and_storage_operational"
+            ),
+            "pdf_content": CapabilityStatus(
+                implemented=True, status="authenticated_local_streaming_operational"
+            ),
+            "processing_jobs": CapabilityStatus(
+                implemented=True, status="metadata_and_transitions_operational"
+            ),
+            "background_processing": CapabilityStatus(
+                implemented=False, status="not_implemented"
+            ),
+            "conversations": CapabilityStatus(
+                implemented=True, status="local_persistence_and_api_operational"
+            ),
             "pdf_ingestion": CapabilityStatus(implemented=False, status="not_implemented"),
+            "question_answering": CapabilityStatus(implemented=False, status="not_implemented"),
             "retrieval": CapabilityStatus(implemented=False, status="not_implemented"),
             "llm_inference": CapabilityStatus(implemented=False, status="not_implemented"),
             "claim_verification": CapabilityStatus(implemented=False, status="not_implemented"),
+            "evidence_authorization": CapabilityStatus(
+                implemented=False, status="not_implemented"
+            ),
             "database_persistence": CapabilityStatus(
-                implemented=True, status="sqlite_workspaces_operational"
+                implemented=True, status="sqlite_local_operational"
             ),
         },
     )
