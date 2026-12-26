@@ -74,7 +74,12 @@ jobs:
       - name: Run integrated pytest suite
         env:
           HF_HUB_OFFLINE: "1"
-        run: pytest backend/tests intelligence/tests local_runtime/tests tests/integration -v
+        run: |
+          test_targets="backend/tests intelligence/tests local_runtime/tests tests/integration"
+          if [ -d research/tests ]; then
+            test_targets="$test_targets research/tests"
+          fi
+          pytest $test_targets -v
 
   frontend-quality:
     name: Frontend Typecheck, Lint & Build
