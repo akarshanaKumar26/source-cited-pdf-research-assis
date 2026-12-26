@@ -1,0 +1,69 @@
+{
+  "benchmark_version": "synthetic_example_v1",
+  "corpus_version": "synthetic_corpus_v1",
+  "corpus_manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "frozen": false,
+  "ordinary_annotations": [
+    {
+      "question_id": "q_synth_001",
+      "split": "dev",
+      "suite": "ordinary_qa",
+      "category": "unit_conversion",
+      "secondary_tags": [],
+      "document_ids": ["doc_synth_1"],
+      "document_versions": {"doc_synth_1": 1},
+      "question_text": "In synthetic doc_synth_1, what is 2.5 kW expressed in watts?",
+      "expected_answerability": "answerable",
+      "expected_abstention": false,
+      "reference_answer": "The reported power is 2500.0 W (converted from 2.5 kW).",
+      "atomic_reference_claims": ["The reported power equals 2500.0 W."],
+      "required_answer_components": ["2500.0", "W"],
+      "supporting_evidence": [
+        {
+          "document_id": "doc_synth_1",
+          "document_version": 1,
+          "page_number": 1,
+          "excerpt": "Synthetic system output is 2.5 kW."
+        }
+      ],
+      "contradictory_evidence": [],
+      "acceptable_variants": ["2500 W"],
+      "numerical_tolerance": {
+        "absolute_tol": 0.05,
+        "relative_tol": 0.01,
+        "unit": "W"
+      },
+      "provenance": {
+        "author_id": "synthetic_fixture",
+        "source_method": "provisional_ai",
+        "created_at_utc": "2026-12-26T22:00:00Z"
+      },
+      "review_status": "provisional_ai",
+      "is_exposed_regression": false,
+      "near_duplicate_review_flag": false
+    }
+  ],
+  "adversarial_scenarios": [],
+  "authorized_scopes": [
+    {
+      "question_id": "q_synth_001",
+      "authorized_document_ids": ["doc_synth_1"],
+      "relevant_document_ids": ["doc_synth_1"],
+      "distractor_document_ids": [],
+      "document_versions": {"doc_synth_1": 1}
+    }
+  ],
+  "numerical_records": [
+    {
+      "question_id": "q_synth_001",
+      "original_value": 2.5,
+      "original_unit": "kW",
+      "target_value": 2500.0,
+      "target_unit": "W",
+      "conversion_formula": "value * 1000",
+      "absolute_tol": 0.05,
+      "relative_tol": 0.01,
+      "is_derived": true
+    }
+  ]
+}
