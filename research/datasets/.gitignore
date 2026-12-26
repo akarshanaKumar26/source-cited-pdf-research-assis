@@ -1,0 +1,9 @@
+# Keep all local benchmark backups, review packages, and adversarial PDFs Git-ignored
+backups/
+review_packages/
+adversarial_pdfs/
+pdfs/
+*.csv
+*.json
+!.gitignore
+!manifest.example.json
