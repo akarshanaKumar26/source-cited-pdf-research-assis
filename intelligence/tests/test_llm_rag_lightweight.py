@@ -107,6 +107,33 @@ def test_ollama_provider_success_strips_thinking_and_validates_endpoints() -> No
             validate_loopback_ollama_url(bad_url)
 
 
+def test_ollama_provider_ignores_environment_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTP_PROXY", "http://evil-proxy.example.com:8080")
+    monkeypatch.setenv("HTTPS_PROXY", "http://evil-proxy.example.com:8080")
+    monkeypatch.setenv("ALL_PROXY", "http://evil-proxy.example.com:8080")
+
+    captured_trust_env: list[bool] = []
+    real_client = httpx.Client
+
+    class _InspectingClient(real_client):
+        def __init__(self, *args, **kwargs):
+            captured_trust_env.append(bool(kwargs.get("trust_env", True)))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", _InspectingClient)
+    transport = httpx.MockTransport(
+        lambda req: httpx.Response(
+            200,
+            json={"model": "qwen3:4b", "message": {"role": "assistant", "content": '{"ok": true}'}},
+        )
+    )
+    res = OllamaLLMProvider(transport=transport).generate_structured(
+        "sys", "usr", ModelProviderConfig(generator_model_id="qwen3:4b")
+    )
+    assert res == '{"ok": true}'
+    assert captured_trust_env == [False]
+
+
 def test_ollama_provider_error_paths_and_no_silent_fallback() -> None:
     cfg = ModelProviderConfig(generator_model_id="qwen3:4b", timeout_seconds=1.0)
 

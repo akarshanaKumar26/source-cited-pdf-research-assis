@@ -46,7 +46,7 @@ class ModelProviderConfig(BaseModel):
 
     provider_name: str = "ollama"
     base_url: str = "http://127.0.0.1:11434"
-    generator_model_id: str = "qwen3:4b"
+    generator_model_id: str = "qwen3:1.7b"
     fallback_model_id: str = "qwen3:1.7b"
     verifier_model_id: str = "qwen3:4b"
     prompt_version: str = "qa_v1"

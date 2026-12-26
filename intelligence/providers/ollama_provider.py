@@ -129,6 +129,7 @@ class OllamaLLMProvider:
             with httpx.Client(
                 timeout=httpx.Timeout(config.timeout_seconds),
                 follow_redirects=False,
+                trust_env=False,
                 transport=self._transport,
             ) as client:
                 response = client.post(endpoint, json=payload)
