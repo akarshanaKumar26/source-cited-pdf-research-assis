@@ -10,17 +10,16 @@ from intelligence.pipeline.contracts import EvidenceReference, RetrievedEvidence
 from intelligence.pipeline.errors import ContractValidationError, InvalidEvidenceReferenceError
 from intelligence.retrieval.dense.authorization import RetrievalAuthorizationScope
 
-_SYSTEM_OVERHEAD_TOKENS = 280
-_PER_ITEM_OVERHEAD_TOKENS = 48
+_SYSTEM_OVERHEAD_TOKENS = 180
+_PER_ITEM_OVERHEAD_TOKENS = 16
 
 
 def estimate_qwen_tokens(text: str) -> int:
     """Conservative token budget heuristic for Qwen3 context packing.
 
     Accounts for multilingual (non-ASCII) and punctuation-heavy text where BPE
-    tokenizers can emit ~1 token per character, rather than assuming a fixed
-    3-chars-per-token ratio or MiniLM WordPiece counts. This remains a
-    conservative heuristic rather than an exact Qwen tokenizer bound.
+    tokenizers can emit ~1 token per character, while using ~4.0 chars/token
+    for standard ASCII prose so top-5 retrieved chunks fit in a 2048 budget.
     """
     if not text:
         return 0
@@ -29,8 +28,8 @@ def estimate_qwen_tokens(text: str) -> int:
     )
     ascii_alnum = sum(1 for ch in text if ord(ch) <= 127 and ch.isalnum())
     spaces = sum(1 for ch in text if ch.isspace())
-    detailed = non_ascii_or_punct + math.ceil((ascii_alnum + spaces) / 2.5)
-    return max(1, math.ceil(len(text) / 2.0), detailed)
+    detailed = non_ascii_or_punct + math.ceil((ascii_alnum + spaces) / 3.6)
+    return max(1, math.ceil(len(text) / 3.6), detailed)
 
 
 def _sanitize_untrusted_text(text: str) -> str:
@@ -129,9 +128,7 @@ class EvidenceContextBuilder:
             formatted = (
                 f'<evidence_item evidence_id="{escape(ev.evidence_id)}" '
                 f'document_id="{escape(ev.document_id)}" '
-                f'document_version="{ev.document_version}" '
-                f'page_number="{ev.page_number}" '
-                f'chunk_id="{escape(ev.chunk_id)}">\n'
+                f'page="{ev.page_number}">\n'
                 f"{safe_text}\n"
                 f"</evidence_item>"
             )

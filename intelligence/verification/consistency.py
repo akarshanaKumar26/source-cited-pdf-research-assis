@@ -8,6 +8,10 @@ from dataclasses import dataclass
 from intelligence.verification.relevance import assess_claim_relevance
 
 _TECH_ID_RE = re.compile(r"\b[A-Z]{2,}(?:-\d+[A-Z0-9-]*|\d{3,}[A-Z0-9]*)\b")
+_DOC_REF_RE = re.compile(
+    r"\b(?:(?:NIST\s+)?FIPS(?:\s+Publication)?\s+\d+|Publication\s+\d+|(?:page|pages|p\.)\s*\d+)\b",
+    flags=re.IGNORECASE,
+)
 _ATTRIBUTION_RE = re.compile(r"\b(Report\s+[A-Z0-9]+|Table\s+\d+|Figure\s+\d+)\b", flags=re.IGNORECASE)
 _NUM_TOKEN_RE = re.compile(
     r"(?<![A-Za-z0-9_])"
@@ -70,9 +74,12 @@ _UNIT_SPECS: dict[str, tuple[str, float]] = {
     # Duration (years kept separate from exact seconds due to leap-year ambiguity)
     "year": ("duration_years", 1.0),
     "years": ("duration_years", 1.0),
-    # Specific energy & frequency
+    # Specific energy, voltage & frequency
     "Wh/kg": ("energy_density", 1.0),
     "wh/kg": ("energy_density", 1.0),
+    "V": ("voltage", 1.0),
+    "volt": ("voltage", 1.0),
+    "volts": ("voltage", 1.0),
     "MHz": ("frequency", 1_000_000.0),
     "GHz": ("frequency", 1_000_000_000.0),
 }
@@ -117,7 +124,7 @@ class ConsistencyCheckResult:
 
 
 def _strip_tech_ids(text: str) -> str:
-    return _TECH_ID_RE.sub(" ", text)
+    return _DOC_REF_RE.sub(" ", _TECH_ID_RE.sub(" ", text))
 
 
 def _to_base_quantity(val: float, raw_unit: str, curr_prefix: str = "") -> ParsedQuantity:
@@ -162,6 +169,8 @@ def extract_quantities(text: str) -> list[ParsedQuantity]:
             continue
         try:
             val = float(num_str.replace(",", ""))
+            if val == 0.0:
+                val = 0.0
         except ValueError:
             continue
         raw_u = unit.strip()
@@ -179,6 +188,23 @@ def _quantities_match(cq: ParsedQuantity, eq: ParsedQuantity) -> bool:
         return False
     scale = max(1.0, abs(cq.base_value), abs(eq.base_value))
     return abs(cq.base_value - eq.base_value) <= (1e-4 * scale)
+
+
+def build_nli_unit_equivalence_note(claim_text: str, evidence_text: str) -> str:
+    """Annotate equivalent cross-unit quantities for NLI without altering original_text."""
+    c_qs = extract_quantities(claim_text)
+    e_qs = extract_quantities(evidence_text)
+    notes: list[str] = []
+    for cq in c_qs:
+        if not cq.unit or cq.domain in {"plain", "percent"}:
+            continue
+        for eq in e_qs:
+            if eq.domain == cq.domain and eq.unit and eq.unit != cq.unit and _quantities_match(cq, eq):
+                notes.append(f"{eq.value:g} {eq.unit} = {cq.value:g} {cq.unit}")
+                break
+    if not notes:
+        return ""
+    return "\n[Equivalent quantities: " + "; ".join(notes) + "]"
 
 
 def check_claim_consistency(

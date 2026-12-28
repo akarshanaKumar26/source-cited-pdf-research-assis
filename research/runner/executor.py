@@ -753,6 +753,7 @@ def run_experiment(
                     answer_completeness=None,
                     retained_claims_count=len(ret_claims),
                     supported_claims_count=0,  # Never treat verifier predictions as ground truth
+                    supported_claims_judged=False,
                     cited_claims_count=sum(1 for c in ret_claims if c.cited_evidence_ids),
                     valid_citations_count=valid_cits,
                     total_citations_count=len(cits),
@@ -766,8 +767,10 @@ def run_experiment(
                     recovery_ms=round(rec_ms, 3),
                     total_ms=round(total_ms, 3),
                     recovery_attempted=rec_att,
+                    recovery_executed=rec_att,
                     recovery_succeeded=rec_suc,
                     recovery_ground_truth_correct=False,
+                    recovery_ground_truth_judged=False,
                     provenance=prov,
                 )
                 incremental_ms = round(total_ms, 3)

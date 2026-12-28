@@ -93,14 +93,15 @@ def compute_citation_and_answer_metrics(
     records: list[ExperimentResultRecord],
 ) -> dict[str, float | None]:
     """Compute question-, claim-, and citation-level metrics (micro vs macro)."""
-    # Question-level unconditional vs conditional correctness
+    # Question-level unconditional vs conditional correctness (exclude unjudged answerable items)
     unconditional_vals: list[float] = []
     for r in records:
         if r.expected_abstention:
             unconditional_vals.append(1.0 if r.abstained else 0.0)
-        else:
-            is_ok = (not r.abstained) and (r.answer_correct is True)
-            unconditional_vals.append(1.0 if is_ok else 0.0)
+        elif r.abstained:
+            unconditional_vals.append(0.0)
+        elif r.answer_correct is not None:
+            unconditional_vals.append(1.0 if r.answer_correct is True else 0.0)
 
     non_abstained_corr = [
         1.0 if r.answer_correct else 0.0
@@ -112,17 +113,32 @@ def compute_citation_and_answer_metrics(
         for r in records
         if not r.expected_abstention and not r.abstained and r.answer_completeness is not None
     ]
-    partial_count = sum(1 for c in ans_non_abs_comp if 0.0 < c < 1.0)
+    if ans_non_abs_comp:
+        partial_rate = _safe_ratio(
+            sum(1 for c in ans_non_abs_comp if 0.0 < c < 1.0), len(ans_non_abs_comp)
+        )
+    else:
+        non_abs_status = [
+            r.answer_status for r in records if not r.abstained and r.answer_status is not None
+        ]
+        partial_rate = (
+            _safe_ratio(sum(1 for s in non_abs_status if s == "partial_answer"), len(non_abs_status))
+            if non_abs_status
+            else None
+        )
 
-    # Claim-level micro vs macro (abstained answers with 0 retained claims excluded)
+    # Claim-level micro vs macro (exclude records explicitly marked supported_claims_judged=False)
     with_claims = [r for r in records if r.retained_claims_count > 0]
-    total_claims = sum(r.retained_claims_count for r in with_claims)
-    supported_claims = sum(r.supported_claims_count for r in with_claims)
+    judged_claims = [r for r in with_claims if r.supported_claims_judged is not False]
+    total_claims_all = sum(r.retained_claims_count for r in with_claims)
     cited_claims = sum(r.cited_claims_count for r in with_claims)
-    per_query_prec = [r.supported_claims_count / r.retained_claims_count for r in with_claims]
+
+    total_claims_judged = sum(r.retained_claims_count for r in judged_claims)
+    supported_claims = sum(r.supported_claims_count for r in judged_claims)
+    per_query_prec = [r.supported_claims_count / r.retained_claims_count for r in judged_claims]
     per_query_unsup = [
         (r.retained_claims_count - r.supported_claims_count) / r.retained_claims_count
-        for r in with_claims
+        for r in judged_claims
     ]
 
     # Citation-level validity vs semantic support
@@ -135,23 +151,23 @@ def compute_citation_and_answer_metrics(
         if not r.expected_abstention and not r.abstained and r.page_evidence_accurate is not None
     ]
 
-    micro_prec = _safe_ratio(supported_claims, total_claims)
+    micro_prec = _safe_ratio(supported_claims, total_claims_judged)
     macro_prec = _safe_mean(per_query_prec)
-    micro_unsup = _safe_ratio(total_claims - supported_claims, total_claims)
+    micro_unsup = _safe_ratio(total_claims_judged - supported_claims, total_claims_judged)
     macro_unsup = _safe_mean(per_query_unsup)
 
     return {
         "unconditional_answer_correctness": _safe_mean(unconditional_vals),
         "conditional_answer_correctness": _safe_mean(non_abstained_corr),
         "answer_completeness": _safe_mean(ans_non_abs_comp),
-        "partial_answer_rate": _safe_ratio(partial_count, len(ans_non_abs_comp)),
+        "partial_answer_rate": partial_rate,
         "micro_supported_claim_precision": micro_prec,
         "macro_supported_claim_precision": macro_prec,
         "micro_unsupported_claim_rate": micro_unsup,
         "macro_unsupported_claim_rate": macro_unsup,
         "citation_reference_validity": _safe_ratio(valid_cits, total_cits),
         "semantic_citation_support": micro_prec,
-        "citation_coverage": _safe_ratio(cited_claims, total_claims),
+        "citation_coverage": _safe_ratio(cited_claims, total_claims_all),
         "duplicate_evidence_reference_rate": _safe_ratio(dup_cits, total_cits),
         "page_level_evidence_accuracy": _safe_mean(page_acc),
     }
@@ -208,15 +224,22 @@ def compute_verification_metrics(
     }
 
 
-def compute_recovery_metrics(records: list[ExperimentResultRecord]) -> dict[str, float | None]:
-    """Compute exploratory Group E recovery metrics using independent ground-truth correctness."""
+def compute_recovery_metrics(records: list[ExperimentResultRecord]) -> dict[str, float | int | None]:
+    """Compute exploratory Group E recovery metrics distinguishing execution vs ground truth."""
     attempted = [r for r in records if r.recovery_attempted]
-    gt_succeeded = sum(1 for r in attempted if r.recovery_ground_truth_correct)
-    false_acc = sum(1 for r in attempted if r.recovery_false_acceptance)
+    produced = sum(1 for r in attempted if r.recovery_succeeded)
+    failed = sum(1 for r in attempted if not r.recovery_succeeded)
+    judged = [r for r in attempted if r.recovery_ground_truth_judged is not False]
+    gt_succeeded = sum(1 for r in judged if r.recovery_ground_truth_correct)
+    false_acc = sum(1 for r in judged if r.recovery_false_acceptance)
     return {
+        "recovery_attempted_count": len(attempted),
+        "recovery_produced_answer_count": produced,
+        "recovery_failed_count": failed,
         "recovery_attempt_rate": _safe_ratio(len(attempted), len(records)),
-        "recovery_success_rate": _safe_ratio(gt_succeeded, len(attempted)),
-        "recovery_induced_false_acceptance": _safe_ratio(false_acc, len(attempted)),
+        "recovery_produced_answer_rate": _safe_ratio(produced, len(attempted)),
+        "recovery_success_rate": _safe_ratio(gt_succeeded, len(judged)),
+        "recovery_induced_false_acceptance": _safe_ratio(false_acc, len(judged)),
     }
 
 

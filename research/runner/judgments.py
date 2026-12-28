@@ -215,11 +215,13 @@ def apply_judgments_and_coverage(
                 res["answer_completeness"] = j.answer_completeness
             if j.supported_claims_count is not None:
                 res["supported_claims_count"] = j.supported_claims_count
+                res["supported_claims_judged"] = True
                 with_supported_claims += 1
             if j.page_evidence_accurate is not None:
                 res["page_evidence_accurate"] = j.page_evidence_accurate
             if j.recovery_ground_truth_correct is not None:
                 res["recovery_ground_truth_correct"] = j.recovery_ground_truth_correct
+                res["recovery_ground_truth_judged"] = True
             if j.recovery_false_acceptance is not None:
                 res["recovery_false_acceptance"] = j.recovery_false_acceptance
             obj["judgment_provenance"] = {
