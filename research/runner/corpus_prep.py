@@ -29,6 +29,56 @@ class PreparedCorpus:
     extraction_ms: float
     embedding_ms: float
     index_prep_ms: float
+    cache_file: Path | None = None
+    peak_rss_mib: float | None = None
+
+
+def compute_corpus_stats(prepared: PreparedCorpus) -> dict[str, Any]:
+    """Compute physical pages, text volume, chunk-length distribution, and cache size."""
+    all_pages = [p for plist in prepared.pages_by_doc.values() for p in plist]
+    all_chunks = [c for clist in prepared.chunks_by_doc.values() for c in clist]
+    char_lens = sorted(len(c.text) for c in all_chunks)
+    tok_lens = sorted(c.token_count for c in all_chunks)
+
+    def _pct(vals: list[int], q: float) -> float:
+        if not vals:
+            return 0.0
+        idx = min(len(vals) - 1, max(0, round(q * (len(vals) - 1))))
+        return float(vals[idx])
+
+    cache_bytes = (
+        prepared.cache_file.stat().st_size
+        if prepared.cache_file is not None and prepared.cache_file.exists()
+        else 0
+    )
+    return {
+        "cache_key": prepared.cache_key,
+        "cache_hit": prepared.cache_hit,
+        "document_count": len(prepared.pages_by_doc),
+        "total_physical_pages": len(all_pages),
+        "extracted_text_chars": sum(len(p.normalized_text or p.raw_text) for p in all_pages),
+        "chunk_count": len(all_chunks),
+        "chunk_char_length": {
+            "min": min(char_lens) if char_lens else 0,
+            "p50": _pct(char_lens, 0.50),
+            "p95": _pct(char_lens, 0.95),
+            "max": max(char_lens) if char_lens else 0,
+            "mean": round(sum(char_lens) / len(char_lens), 2) if char_lens else 0.0,
+        },
+        "chunk_token_length": {
+            "min": min(tok_lens) if tok_lens else 0,
+            "p50": _pct(tok_lens, 0.50),
+            "p95": _pct(tok_lens, 0.95),
+            "max": max(tok_lens) if tok_lens else 0,
+            "mean": round(sum(tok_lens) / len(tok_lens), 2) if tok_lens else 0.0,
+        },
+        "extraction_ms": round(prepared.extraction_ms, 3),
+        "embedding_ms": round(prepared.embedding_ms, 3),
+        "index_prep_ms": round(prepared.index_prep_ms, 3),
+        "cache_size_bytes": cache_bytes,
+        "cache_size_mib": round(cache_bytes / (1024 * 1024), 3),
+        "peak_rss_mib": prepared.peak_rss_mib,
+    }
 
 
 def compute_corpus_cache_key(
@@ -109,6 +159,7 @@ def prepare_corpus_artifacts(
             extraction_ms=load_ms,
             embedding_ms=0.0,
             index_prep_ms=0.0,
+            cache_file=cache_file,
         )
 
     extractor = PyMuPDFExtractor()
@@ -161,4 +212,5 @@ def prepare_corpus_artifacts(
         extraction_ms=extraction_ms,
         embedding_ms=embedding_ms,
         index_prep_ms=0.0,
+        cache_file=cache_file,
     )

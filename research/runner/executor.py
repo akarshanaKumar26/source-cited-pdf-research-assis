@@ -387,6 +387,7 @@ def run_experiment(
     resume: bool = False,
     retry_failed: bool = False,
     workspace_id: str = "ws_research_eval",
+    excluded_question_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Execute configurations A-E sequentially with incremental checkpointing & export."""
     cfg.enforce_freeze_gate(bundle_frozen=bundle.frozen)
@@ -396,6 +397,7 @@ def run_experiment(
     state_path = out_dir / "run_state.json"
     pred_path = out_dir / "predictions.jsonl"
     err_path = out_dir / "execution_errors.jsonl"
+    nli_raw_path = out_dir / "nli_raw_scores.jsonl"
 
     config_hash = cfg.compute_config_hash()
     if state_path.exists():
@@ -416,18 +418,20 @@ def run_experiment(
             "completed_keys": [],
             "failed_keys": [],
             "skipped_keys": [],
+            "excluded_keys": [],
             "cold_start_done": False,
         }
         _atomic_write_json(state_path, state)
 
     completed_set = set(state["completed_keys"])
     failed_set = set(state["failed_keys"])
+    excluded_set = set(excluded_question_ids or set())
     scope_map: dict[str, AuthorizedScopeRecord] = {
         s.question_id: s for s in bundle.authorized_scopes
     }
 
     # Select partition + suite deterministically
-    questions = sorted(
+    all_partition_questions = sorted(
         [
             a
             for a in bundle.ordinary_annotations
@@ -435,6 +439,14 @@ def run_experiment(
         ],
         key=lambda a: a.question_id,
     )
+    questions = [a for a in all_partition_questions if a.question_id not in excluded_set]
+    state["excluded_keys"] = sorted(
+        f"{a.question_id}::{g}"
+        for a in all_partition_questions
+        if a.question_id in excluded_set
+        for g in cfg.configurations
+    )
+    _atomic_write_json(state_path, state)
 
     orch = IntelligenceOrchestrator(
         config=adapters.config,
@@ -455,6 +467,7 @@ def run_experiment(
         "config_hash": config_hash,
         "effective_config": cfg.model_dump(mode="json"),
         "question_count": len(questions),
+        "excluded_question_ids": sorted(excluded_set),
         "model_init_ms": adapters.model_init_ms,
         "created_at_utc": state["started_at_utc"],
     }
@@ -757,14 +770,75 @@ def run_experiment(
                     recovery_ground_truth_correct=False,
                     provenance=prov,
                 )
+                incremental_ms = round(total_ms, 3)
+                standalone_eq_ms = round(ret_ms + gen_ms + ver_ms + rec_ms, 3)
+                claims_snap = [
+                    {
+                        "claim_id": cl.claim_id,
+                        "claim_text": cl.claim_text,
+                        "cited_evidence_ids": list(cl.cited_evidence_ids),
+                    }
+                    for cl in ret_claims
+                ]
+                cits_snap = []
+                for c in cits:
+                    ev = getattr(c, "evidence", None)
+                    cits_snap.append(
+                        {
+                            "citation_index": getattr(c, "citation_index", None),
+                            "claim_id": getattr(c, "claim_id", None),
+                            "evidence_id": (
+                                ev.evidence_id
+                                if ev is not None
+                                else getattr(c, "evidence_id", None)
+                            ),
+                            "document_id": getattr(ev, "document_id", None) if ev else None,
+                            "page_number": getattr(ev, "page_number", None) if ev else None,
+                        }
+                    )
                 pred_payload = {
                     "run_key": run_key,
                     "answer_text": ans_text,
                     "cold_start": is_cold,
+                    "incremental_ms": incremental_ms,
+                    "standalone_equivalent_ms": standalone_eq_ms,
                     "process_rss_mib": _sample_process_rss_mib(),
                     "gpu_vram_mib": _sample_gpu_vram_mib(),
+                    "claims": claims_snap,
+                    "citations": cits_snap,
                     "result": res_rec.model_dump(mode="json"),
                 }
+                if grp in {"C", "D"} and hasattr(adapters.verifier, "_nli"):
+                    hits_map = {h.evidence.evidence_id: h.evidence for h in hits_used}
+                    src_claims = (shared_claims or []) if grp == "C" else ret_claims
+                    pairs: list[tuple[str, str]] = []
+                    pair_meta: list[tuple[str, str]] = []
+                    for cl in src_claims:
+                        for ev_id in cl.cited_evidence_ids:
+                            ev_obj = hits_map.get(ev_id)
+                            if ev_obj is not None:
+                                pairs.append((ev_obj.original_text, cl.claim_text))
+                                pair_meta.append((cl.claim_id, ev_id))
+                    if pairs:
+                        raw_scores = adapters.verifier._nli.score_batch(pairs)
+                        for (cid, eid), sc_obj in zip(pair_meta, raw_scores, strict=False):
+                            ent_p = float(getattr(sc_obj, "entailment_prob", getattr(sc_obj, "entailment", 0.0)))
+                            con_p = float(getattr(sc_obj, "contradiction_prob", getattr(sc_obj, "contradiction", 0.0)))
+                            neu_p = float(getattr(sc_obj, "neutral_prob", getattr(sc_obj, "neutral", 0.0)))
+                            _append_jsonl(
+                                nli_raw_path,
+                                {
+                                    "run_key": run_key,
+                                    "question_id": ann.question_id,
+                                    "experiment_group": grp,
+                                    "claim_id": cid,
+                                    "evidence_id": eid,
+                                    "entailment": round(ent_p, 6),
+                                    "contradiction": round(con_p, 6),
+                                    "neutral": round(neu_p, 6),
+                                    "margin": round(ent_p - con_p, 6),
+                                },
+                            )
                 _append_jsonl(pred_path, pred_payload)
                 completed_set.add(run_key)
                 failed_set.discard(run_key)
@@ -807,6 +881,10 @@ def export_experiment_outputs(out_dir: Path) -> dict[str, Any]:
                     "cold_start": obj["cold_start"],
                     "process_rss_mib": obj["process_rss_mib"],
                     "gpu_vram_mib": obj["gpu_vram_mib"],
+                    "incremental_ms": obj.get("incremental_ms", obj["result"]["total_ms"]),
+                    "standalone_equivalent_ms": obj.get(
+                        "standalone_equivalent_ms", obj["result"]["total_ms"]
+                    ),
                     "total_ms": obj["result"]["total_ms"],
                 }
             )
@@ -881,7 +959,15 @@ def export_experiment_outputs(out_dir: Path) -> dict[str, Any]:
         w.writeheader()
         w.writerows(cfg_rows)
 
-    perf_fields = ["run_key", "cold_start", "process_rss_mib", "gpu_vram_mib", "total_ms"]
+    perf_fields = [
+        "run_key",
+        "cold_start",
+        "process_rss_mib",
+        "gpu_vram_mib",
+        "incremental_ms",
+        "standalone_equivalent_ms",
+        "total_ms",
+    ]
     with (out_dir / "performance_summary.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=perf_fields)
         w.writeheader()
