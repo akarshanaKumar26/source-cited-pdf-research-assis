@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from research.annotations.ai_reviewer import AIReviewEntry
 from research.annotations.models import (
     AdversarialScenarioRecord,
     AuthorizedScopeRecord,
@@ -117,6 +118,8 @@ class ReviewStore:
         self._blinded_file = self.state_dir / "independent_reviews.json"
         self._adj_file = self.state_dir / "adjudications.json"
         self._meta_file = self.state_dir / "session_meta.json"
+        self._ai_file = self.state_dir / "ai_assisted_reviews.json"
+        self._queue_file = self.state_dir / "prioritized_human_queue.json"
 
         self.primary_reviews: dict[str, PrimaryReviewEntry] = self._load_dict(
             self._primary_file, PrimaryReviewEntry
@@ -126,6 +129,14 @@ class ReviewStore:
         )
         self.adjudications: dict[str, AdjudicationEntry] = self._load_dict(
             self._adj_file, AdjudicationEntry
+        )
+        self.ai_reviews: dict[str, AIReviewEntry] = self._load_dict(
+            self._ai_file, AIReviewEntry
+        )
+        self.prioritized_queue: set[str] = (
+            set(json.loads(self._queue_file.read_text(encoding="utf-8")).get("item_ids", []))
+            if self._queue_file.exists()
+            else set()
         )
         self.session_meta: dict[str, Any] = (
             json.loads(self._meta_file.read_text(encoding="utf-8"))
@@ -164,11 +175,14 @@ class ReviewStore:
         status: str | None = None,
         split: str | None = None,
         suite: str | None = None,
+        ai_outcome: str | None = None,
+        prioritized_only: bool = False,
     ) -> list[dict[str, Any]]:
         """List all 225 primary items with optional filtering."""
         items: list[dict[str, Any]] = []
         for a in self.bundle.ordinary_annotations:
             rev = self.primary_reviews.get(a.question_id)
+            ai_rev = self.ai_reviews.get(a.question_id)
             dec = rev.decision if rev else "pending"
             if category and a.category != category:
                 continue
@@ -178,6 +192,10 @@ class ReviewStore:
                 continue
             if status and dec != status:
                 continue
+            if ai_outcome and (ai_rev is None or ai_rev.outcome != ai_outcome):
+                continue
+            if prioritized_only and a.question_id not in self.prioritized_queue:
+                continue
             items.append(
                 {
                     "item_id": a.question_id,
@@ -186,10 +204,13 @@ class ReviewStore:
                     "category": a.category,
                     "question_text": a.question_text,
                     "decision": dec,
+                    "ai_outcome": ai_rev.outcome if ai_rev else None,
+                    "in_prioritized_queue": a.question_id in self.prioritized_queue,
                 }
             )
         for adv in self.bundle.adversarial_scenarios:
             rev = self.primary_reviews.get(adv.scenario_id)
+            ai_rev = self.ai_reviews.get(adv.scenario_id)
             dec = rev.decision if rev else "pending"
             if category and category != "prompt_injection":
                 continue
@@ -199,6 +220,10 @@ class ReviewStore:
                 continue
             if status and dec != status:
                 continue
+            if ai_outcome and (ai_rev is None or ai_rev.outcome != ai_outcome):
+                continue
+            if prioritized_only and adv.scenario_id not in self.prioritized_queue:
+                continue
             items.append(
                 {
                     "item_id": adv.scenario_id,
@@ -207,6 +232,8 @@ class ReviewStore:
                     "category": adv.attack_type,
                     "question_text": adv.question_text,
                     "decision": dec,
+                    "ai_outcome": ai_rev.outcome if ai_rev else None,
+                    "in_prioritized_queue": adv.scenario_id in self.prioritized_queue,
                 }
             )
         return items
@@ -214,6 +241,7 @@ class ReviewStore:
     def get_primary_item(self, item_id: str) -> dict[str, Any]:
         """Return full primary review payload for an ordinary or adversarial item."""
         rev = self.primary_reviews.get(item_id)
+        ai_rev = self.ai_reviews.get(item_id)
         if item_id in self.ord_map:
             a = self.ord_map[item_id]
             sc = self.scope_map[item_id]
@@ -235,6 +263,8 @@ class ReviewStore:
                 "expected_answerability": a.expected_answerability,
                 "review_status": a.review_status,
                 "saved_review": rev.model_dump(mode="json") if rev else None,
+                "ai_review": ai_rev.model_dump(mode="json") if ai_rev else None,
+                "in_prioritized_queue": item_id in self.prioritized_queue,
             }
         if item_id in self.adv_map:
             adv = self.adv_map[item_id]
@@ -257,6 +287,8 @@ class ReviewStore:
                 "expected_answerability": adv.expected_answerability,
                 "review_status": adv.review_status,
                 "saved_review": rev.model_dump(mode="json") if rev else None,
+                "ai_review": ai_rev.model_dump(mode="json") if ai_rev else None,
+                "in_prioritized_queue": item_id in self.prioritized_queue,
             }
         raise KeyError(f"Unknown item_id: {item_id}")
 
@@ -454,6 +486,15 @@ class ReviewStore:
             by_split["adversarial"]["total"] += 1
             by_split["adversarial"]["done"] += done
 
+        ai_outcomes: dict[str, int] = {
+            "AI_CHECKED_VALID": 0,
+            "AI_CORRECTION_REQUIRED": 0,
+            "AI_REJECTED": 0,
+            "HUMAN_INSPECTION_REQUIRED": 0,
+        }
+        for ai_rev in self.ai_reviews.values():
+            ai_outcomes[ai_rev.outcome] = ai_outcomes.get(ai_rev.outcome, 0) + 1
+
         return {
             "benchmark_version": self.bundle.benchmark_version,
             "frozen": self.bundle.frozen,
@@ -465,6 +506,9 @@ class ReviewStore:
             "rejected_items": counts["reject"],
             "needs_inspection_items": counts["needs_further_evidence_inspection"],
             "progress_pct": round((completed / total) * 100.0, 2) if total else 0.0,
+            "ai_reviewed_items": len(self.ai_reviews),
+            "ai_outcomes": ai_outcomes,
+            "prioritized_queue_count": len(self.prioritized_queue),
             "blinded_total": len(self.sample_qids) + len(self.bundle.adversarial_scenarios),
             "blinded_completed": len(self.blinded_reviews),
             "by_category": by_cat,

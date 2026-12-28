@@ -50,7 +50,8 @@
     <div class="grid-4" id="dash-cards"></div>
     <div class="row" style="margin-bottom:12px;">
       <button class="btn btn-ok" onclick="resumePrimary()">Resume Primary Review</button>
-      <button class="btn btn-warn" onclick="resumeBlinded()">Resume Blinded Review</button>
+      <button class="btn btn-warn" onclick="openPrioritizedQueue()">Open Prioritized Human Queue</button>
+      <button class="btn btn-sec" onclick="resumeBlinded()">Resume Blinded Review</button>
     </div>
     <div class="card">
       <h3>Category &amp; Split Progress</h3>
@@ -147,9 +148,9 @@ function switchTab(t) {
 async function loadDash() {
   dashData = await (await fetch('/api/dashboard')).json();
   document.getElementById('dash-cards').innerHTML = `
-    <div class="card"><h3>Total Items</h3><div class="val">${dashData.total_items}</div></div>
-    <div class="card"><h3>Completed</h3><div class="val">${dashData.completed_items} (${dashData.progress_pct}%)</div></div>
-    <div class="card"><h3>Accepted / Corrected</h3><div class="val">${dashData.accepted_items} / ${dashData.corrected_items}</div></div>
+    <div class="card"><h3>Human Primary</h3><div class="val">${dashData.completed_items} / ${dashData.total_items} (${dashData.progress_pct}%)</div></div>
+    <div class="card"><h3>AI-Assisted Audit</h3><div class="val">${dashData.ai_reviewed_items} / ${dashData.total_items}</div></div>
+    <div class="card"><h3>AI Flagged / Queue</h3><div class="val">${(dashData.ai_outcomes||{}).HUMAN_INSPECTION_REQUIRED || 0} flagged / ${dashData.prioritized_queue_count} queue</div></div>
     <div class="card"><h3>Blinded (Member 2)</h3><div class="val">${dashData.blinded_completed} / ${dashData.blinded_total}</div></div>
   `;
   const tbody = document.querySelector('#cat-table tbody');
@@ -188,8 +189,17 @@ async function renderPrimary() {
       <div style="margin-top:4px;">${ev.excerpt}</div>
     </div>`).join('') || '<div class="ev-box">No supporting evidence (unanswerable).</div>';
 
+  const ai = item.ai_review;
+  const aiHtml = ai ? `
+    <div class="ev-box" style="border-color:${ai.outcome==='AI_CHECKED_VALID'?'var(--ok)':'var(--warn)'};">
+      <div><strong>AI Audit:</strong> <span class="badge">${ai.outcome}</span> <span class="badge">Priority: ${ai.human_review_priority}</span></div>
+      <div style="margin-top:4px;">${ai.justification}</div>
+      ${ai.proposed_correction ? `<div style="margin-top:4px;color:var(--warn);"><strong>Proposed:</strong> ${ai.proposed_correction}</div>` : ''}
+    </div>` : '';
+
   document.getElementById('p-detail').innerHTML = `
     <div><span class="badge">${item.item_id}</span><span class="badge">${item.split}</span><span class="badge">${item.category}</span><span class="badge">${item.expected_answerability}</span></div>
+    ${aiHtml}
     <div><strong>Question:</strong><div>${item.question_text}</div></div>
     ${item.injected_content ? `<div class="ev-box" style="border-color:var(--bad);"><strong>Injected Payload (${item.placement}):</strong><div>${item.injected_content}</div></div>` : ''}
     <div><strong>Reference Answer:</strong><div>${item.reference_answer || '(Empty — unanswerable)'}</div></div>
@@ -224,6 +234,7 @@ async function savePrimary(id, decision, alreadySaved) {
 
 function navPrimary(d) { if (pItems.length) { pIdx = (pIdx + d + pItems.length) % pItems.length; renderPrimary(); } }
 function resumePrimary() { switchTab('primary'); loadPrimaryList(dashData && dashData.last_primary_id); }
+async function openPrioritizedQueue() { switchTab('primary'); pItems = await (await fetch('/api/primary/items?prioritized_only=true')).json(); pIdx = 0; renderPrimary(); }
 
 async function loadBlindedList(targetId) {
   bItems = await (await fetch('/api/blinded/items')).json();

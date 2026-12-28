@@ -68,9 +68,16 @@ def create_app(store: ReviewStore | None = None) -> FastAPI:
         status: str | None = Query(default=None),
         split: str | None = Query(default=None),
         suite: str | None = Query(default=None),
+        ai_outcome: str | None = Query(default=None),
+        prioritized_only: bool = Query(default=False),
     ) -> list[dict[str, Any]]:
         return active_store.list_primary_items(
-            category=category, status=status, split=split, suite=suite
+            category=category,
+            status=status,
+            split=split,
+            suite=suite,
+            ai_outcome=ai_outcome,
+            prioritized_only=prioritized_only,
         )
 
     @app.get("/api/primary/items/{item_id}")
