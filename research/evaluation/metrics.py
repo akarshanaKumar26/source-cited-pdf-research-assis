@@ -113,19 +113,21 @@ def compute_citation_and_answer_metrics(
         for r in records
         if not r.expected_abstention and not r.abstained and r.answer_completeness is not None
     ]
-    if ans_non_abs_comp:
-        partial_rate = _safe_ratio(
-            sum(1 for c in ans_non_abs_comp if 0.0 < c < 1.0), len(ans_non_abs_comp)
+    partial_rate = (
+        _safe_ratio(sum(1 for c in ans_non_abs_comp if 0.0 < c < 1.0), len(ans_non_abs_comp))
+        if ans_non_abs_comp
+        else None
+    )
+    non_abs_status = [
+        r.answer_status for r in records if not r.abstained and r.answer_status is not None
+    ]
+    partial_status_rate = (
+        _safe_ratio(
+            sum(1 for s in non_abs_status if s == "partially_answered"), len(non_abs_status)
         )
-    else:
-        non_abs_status = [
-            r.answer_status for r in records if not r.abstained and r.answer_status is not None
-        ]
-        partial_rate = (
-            _safe_ratio(sum(1 for s in non_abs_status if s == "partial_answer"), len(non_abs_status))
-            if non_abs_status
-            else None
-        )
+        if non_abs_status
+        else None
+    )
 
     # Claim-level micro vs macro (exclude records explicitly marked supported_claims_judged=False)
     with_claims = [r for r in records if r.retained_claims_count > 0]
@@ -161,6 +163,7 @@ def compute_citation_and_answer_metrics(
         "conditional_answer_correctness": _safe_mean(non_abstained_corr),
         "answer_completeness": _safe_mean(ans_non_abs_comp),
         "partial_answer_rate": partial_rate,
+        "partial_answer_status_rate": partial_status_rate,
         "micro_supported_claim_precision": micro_prec,
         "macro_supported_claim_precision": macro_prec,
         "micro_unsupported_claim_rate": micro_unsup,

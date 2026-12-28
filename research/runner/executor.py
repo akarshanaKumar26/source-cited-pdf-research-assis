@@ -754,6 +754,19 @@ def run_experiment(
                     retained_claims_count=len(ret_claims),
                     supported_claims_count=0,  # Never treat verifier predictions as ground truth
                     supported_claims_judged=False,
+                    answer_status=(
+                        "abstained"
+                        if abstained
+                        else (
+                            out_c
+                            if grp == "C"
+                            else (
+                                resp_d.answer_outcome
+                                if grp == "D"
+                                else (resp_e.answer_outcome if grp == "E" else "answered")
+                            )
+                        )
+                    ),
                     cited_claims_count=sum(1 for c in ret_claims if c.cited_evidence_ids),
                     valid_citations_count=valid_cits,
                     total_citations_count=len(cits),

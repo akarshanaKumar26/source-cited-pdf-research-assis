@@ -40,10 +40,11 @@ def build_rag_prompts(
         f"<user_question>\n{question_text.strip()}\n</user_question>",
         f"<retrieved_evidence>\n{evidence_section}\n</retrieved_evidence>",
         (
-            "Respond with JSON containing: "
-            '"answer_text" (string), '
+            "Respond with compact JSON containing: "
+            '"answer_text" (concise string, <= 120 words), '
             '"insufficient_evidence" (boolean), and '
-            '"statements" (list of {"statement_text": string, "cited_evidence_ids": [string]}).'
+            '"statements" (at most 5 concise objects of {"statement_text": string, '
+            '"cited_evidence_ids": [exact evidence_id strings copied verbatim from <retrieved_evidence>]}).'
         ),
     ]
     if repair_feedback:

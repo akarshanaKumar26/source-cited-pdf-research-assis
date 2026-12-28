@@ -157,11 +157,19 @@ class OllamaAnswerGenerator:
                 return draft, claims
             except ContractValidationError as exc:
                 last_error = str(exc)
-                feedback = (
-                    f"Previous output failed validation ({last_error}). "
-                    f"Allowed evidence_ids are strictly: {sorted(allowed_eids)}. "
-                    "Return valid JSON only."
-                )
+                if "truncated" in last_error.lower():
+                    feedback = (
+                        f"Your previous JSON was truncated ({last_error}). "
+                        "Shorten answer_text (<= 80 words) and include at most 3 concise statements "
+                        "so the JSON completes cleanly. "
+                        f"Allowed evidence_ids: {sorted(allowed_eids)}."
+                    )
+                else:
+                    feedback = (
+                        f"Previous output failed validation ({last_error}). "
+                        f"Allowed evidence_ids are strictly: {sorted(allowed_eids)}. "
+                        "Return valid JSON only."
+                    )
                 if attempt >= self._max_retries:
                     break
 
@@ -177,6 +185,11 @@ class OllamaAnswerGenerator:
         try:
             parsed: Any = json.loads(cleaned)
         except json.JSONDecodeError as exc:
+            msg = str(exc)
+            if "Unterminated string" in msg or "Expecting" in msg or not cleaned.rstrip().endswith("}"):
+                raise ContractValidationError(
+                    f"Model output appears truncated / incomplete JSON: {exc}"
+                ) from exc
             raise ContractValidationError(f"Model output is not valid JSON: {exc}") from exc
 
         try:

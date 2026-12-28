@@ -23,6 +23,7 @@ from intelligence.verification.consistency import (
     build_nli_unit_equivalence_note,
     check_claim_consistency,
 )
+from intelligence.verification.evidence_selector import select_evidence_window
 from intelligence.verification.nli_provider import DebertaNLIProvider, NLIScore
 from intelligence.verification.nli_provisioning import PINNED_NLI_MODEL_ID
 from intelligence.verification.policy import VerificationPolicyConfig, classify_nli_and_consistency
@@ -155,15 +156,19 @@ class NLIEvidenceVerifier:
             consistency = check_claim_consistency(claim.claim_text, ev_texts)
 
             try:
-                # Score each cited evidence individually + combined premise when multi-evidence.
+                # Score each cited evidence passage window + combined window when multi-evidence.
                 pairs: list[tuple[str, str]] = []
+                selected_windows: list[str] = []
                 for ev in resolved_evs:
+                    win = select_evidence_window(ev.original_text, claim.claim_text)
+                    selected_windows.append(win)
                     note = build_nli_unit_equivalence_note(claim.claim_text, ev.original_text)
-                    pairs.append((ev.original_text + note, claim.claim_text))
+                    pairs.append((win + note, claim.claim_text))
                 if len(resolved_evs) > 1:
-                    combined = "\n".join(ev_texts)
-                    note = build_nli_unit_equivalence_note(claim.claim_text, combined)
-                    pairs.append((combined + note, claim.claim_text))
+                    combined_full = "\n".join(ev_texts)
+                    combined_win = "\n".join(selected_windows)[:1200]
+                    note = build_nli_unit_equivalence_note(claim.claim_text, combined_full)
+                    pairs.append((combined_win + note, claim.claim_text))
                 nli_scores = self._nli.score_batch(pairs, batch_size=16)
             except (ProviderUnavailableError, ContractValidationError, RuntimeError) as exc:
                 results.append(
