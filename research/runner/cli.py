@@ -172,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     p_dev.add_argument("--retry-failed", action="store_true")
     p_dev.add_argument("--include-unresolved", action="store_true")
     p_dev.add_argument("--limit", type=int, default=0)
+    p_dev.add_argument("--dense-top-k", type=int, default=5)
+    p_dev.add_argument("--hybrid-top-k", type=int, default=5)
+    p_dev.add_argument("--rrf-k", type=int, default=60)
 
     p_res = sub.add_parser("resume", help="Resume an interrupted development experiment")
     p_res.add_argument("--bundle", default="research/datasets/provisional_benchmark.json")
@@ -276,6 +279,9 @@ def main(argv: list[str] | None = None) -> int:
             benchmark_checksum=bundle.compute_content_sha256(),
             corpus_manifest_checksum=manifest_sha,
             partition="dev",
+            dense_top_k=getattr(args, "dense_top_k", 5),
+            hybrid_top_k=getattr(args, "hybrid_top_k", 5),
+            rrf_k=getattr(args, "rrf_k", 60),
             output_dir=args.out,
         )
         _, stats, adapters = prepare_development_corpus_and_adapters(

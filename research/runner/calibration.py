@@ -51,8 +51,8 @@ def run_retrieval_calibration(
         by_k: dict[int, dict[str, Any]] = {}
         for k in ks:
             recalls: list[float] = []
+            any_hits: list[float] = []
             mrrs: list[float] = []
-            coverages: list[float] = []
             ctx_utils: list[float] = []
             lats: list[float] = []
             for ann, hits, lat_ms in hits_list:
@@ -61,7 +61,6 @@ def run_retrieval_calibration(
                 gold_page_pairs = {
                     (s.document_id, s.page_number) for s in ann.supporting_evidence
                 }
-                {s.page_number for s in ann.supporting_evidence}
                 hit_docs = {h.evidence.document_id for h in top_hits}
                 hit_pages = {(h.evidence.document_id, h.evidence.page_number) for h in top_hits}
 
@@ -76,13 +75,13 @@ def run_retrieval_calibration(
                         if first_rank is None:
                             first_rank = idx
                             break
-                recalls.append(1.0 if matched else 0.0)
+                any_hits.append(1.0 if matched else 0.0)
                 mrrs.append((1.0 / first_rank) if first_rank else 0.0)
                 if gold_page_pairs:
                     cov = len(hit_pages & gold_page_pairs) / len(gold_page_pairs)
                 else:
                     cov = len(hit_docs & gold_docs) / max(1, len(gold_docs))
-                coverages.append(cov)
+                recalls.append(cov)
                 toks = sum(max(1, len(h.evidence.original_text.split())) for h in top_hits)
                 ctx_utils.append(min(1.0, toks / max(1, num_ctx)))
                 lats.append(lat_ms)
@@ -91,8 +90,9 @@ def run_retrieval_calibration(
             by_k[k] = {
                 "n_queries": len(hits_list),
                 "evidence_recall_at_k": round(sum(recalls) / n, 4),
+                "any_gold_hit_at_k": round(sum(any_hits) / n, 4),
                 "mrr": round(sum(mrrs) / n, 4),
-                "evidence_coverage": round(sum(coverages) / n, 4),
+                "evidence_coverage": round(sum(recalls) / n, 4),
                 "context_budget_utilization": round(sum(ctx_utils) / n, 4),
                 "mean_retrieval_ms": round(sum(lats) / n, 3),
             }

@@ -20,6 +20,7 @@ from intelligence.pipeline.errors import (
 )
 from intelligence.retrieval.dense.authorization import RetrievalAuthorizationScope
 from intelligence.verification.consistency import (
+    build_nli_unit_equivalence_note,
     check_claim_consistency,
 )
 from intelligence.verification.nli_provider import DebertaNLIProvider, NLIScore
@@ -155,9 +156,14 @@ class NLIEvidenceVerifier:
 
             try:
                 # Score each cited evidence individually + combined premise when multi-evidence.
-                pairs = [(ev.original_text, claim.claim_text) for ev in resolved_evs]
+                pairs: list[tuple[str, str]] = []
+                for ev in resolved_evs:
+                    note = build_nli_unit_equivalence_note(claim.claim_text, ev.original_text)
+                    pairs.append((ev.original_text + note, claim.claim_text))
                 if len(resolved_evs) > 1:
-                    pairs.append(("\n".join(ev_texts), claim.claim_text))
+                    combined = "\n".join(ev_texts)
+                    note = build_nli_unit_equivalence_note(claim.claim_text, combined)
+                    pairs.append((combined + note, claim.claim_text))
                 nli_scores = self._nli.score_batch(pairs, batch_size=16)
             except (ProviderUnavailableError, ContractValidationError, RuntimeError) as exc:
                 results.append(

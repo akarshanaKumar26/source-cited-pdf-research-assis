@@ -261,6 +261,8 @@ class ExperimentResultRecord(BaseModel):
     answer_completeness: float | None = Field(default=None, ge=0.0, le=1.0)
     retained_claims_count: int = Field(ge=0)
     supported_claims_count: int = Field(ge=0)
+    supported_claims_judged: bool | None = None
+    answer_status: Literal["answered", "partial_answer", "abstained"] | None = None
     cited_claims_count: int = Field(default=0, ge=0)
     valid_citations_count: int = Field(ge=0)
     total_citations_count: int = Field(ge=0)
@@ -276,8 +278,10 @@ class ExperimentResultRecord(BaseModel):
     recovery_ms: float = Field(default=0.0, ge=0.0)
     total_ms: float = Field(ge=0.0)
     recovery_attempted: bool = False
+    recovery_executed: bool = False
     recovery_succeeded: bool = False
     recovery_ground_truth_correct: bool = False
+    recovery_ground_truth_judged: bool | None = None
     recovery_false_acceptance: bool = False
     provenance: RunProvenanceMetadata
 
