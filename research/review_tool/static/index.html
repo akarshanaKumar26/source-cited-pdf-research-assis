@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Annotation Review Tool (P7-R4)</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; background: #020617; border-bottom: 1px solid var(--border); }
+    .tabs button { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; margin-right: 6px; border-radius: 6px; cursor: pointer; }
+    .tabs button.active { background: var(--accent); color: #020617; font-weight: 600; border-color: var(--accent); }
+    .container { padding: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .card h3 { margin: 0 0 6px 0; font-size: 13px; color: var(--muted); }
+    .card .val { font-size: 22px; font-weight: 700; }
+    .split-view { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: calc(100vh - 110px); }
+    .pane { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .ev-box { background: #0f172a; border-left: 3px solid var(--accent); padding: 8px 10px; border-radius: 4px; font-size: 13px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #334155; margin-right: 4px; }
+    input, select, textarea { width: 100%; background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px; font-size: 13px; }
+    .btn { padding: 7px 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .btn-ok { background: var(--ok); color: #020617; }
+    .btn-warn { background: var(--warn); color: #020617; }
+    .btn-bad { background: var(--bad); color: #fff; }
+    .btn-sec { background: #475569; color: #fff; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    iframe { width: 100%; flex: 1; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+<header>
+  <div><strong>Source-Cited PDF Research Assistant</strong> — Local Review Tool (Loopback Only)</div>
+  <div class="tabs">
+    <button id="tab-dash" class="active" onclick="switchTab('dash')">Dashboard</button>
+    <button id="tab-primary" onclick="switchTab('primary')">Primary Review (225)</button>
+    <button id="tab-blinded" onclick="switchTab('blinded')">Blinded Review (71)</button>
+    <button id="tab-adj" onclick="switchTab('adj')">Adjudication &amp; Export</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- DASHBOARD -->
+  <section id="view-dash">
+    <div class="grid-4" id="dash-cards"></div>
+    <div class="row" style="margin-bottom:12px;">
+      <button class="btn btn-ok" onclick="resumePrimary()">Resume Primary Review</button>
+      <button class="btn btn-warn" onclick="openPrioritizedQueue()">Open Prioritized Human Queue</button>
+      <button class="btn btn-sec" onclick="resumeBlinded()">Resume Blinded Review</button>
+    </div>
+    <div class="card">
+      <h3>Category &amp; Split Progress</h3>
+      <table id="cat-table"><thead><tr><th>Category</th><th>Completed</th><th>Total</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- PRIMARY REVIEW -->
+  <section id="view-primary" class="hidden">
+    <div class="row" style="margin-bottom:10px;">
+      <input id="p-reviewer" placeholder="Reviewer ID (e.g. member_1)" value="member_1" style="max-width:170px;" />
+      <select id="p-cat" onchange="loadPrimaryList()" style="max-width:180px;">
+        <option value="">All Categories</option>
+        <option value="direct_factual">direct_factual</option>
+        <option value="paraphrased">paraphrased</option>
+        <option value="numerical">numerical</option>
+        <option value="unit_conversion">unit_conversion</option>
+        <option value="multi_page">multi_page</option>
+        <option value="multi_document">multi_document</option>
+        <option value="contradictory_sources">contradictory_sources</option>
+        <option value="unanswerable">unanswerable</option>
+        <option value="prompt_injection">prompt_injection</option>
+      </select>
+      <select id="p-status" onchange="loadPrimaryList()" style="max-width:150px;">
+        <option value="">All Statuses</option>
+        <option value="pending">pending</option>
+        <option value="accept">accept</option>
+        <option value="correct">correct</option>
+        <option value="reject">reject</option>
+        <option value="needs_further_evidence_inspection">needs_inspection</option>
+      </select>
+      <button class="btn btn-sec" onclick="navPrimary(-1)">Prev</button>
+      <span id="p-counter" style="font-size:13px;color:var(--muted);">0 / 0</span>
+      <button class="btn btn-sec" onclick="navPrimary(1)">Next</button>
+    </div>
+    <div class="split-view">
+      <div class="pane" id="p-detail"></div>
+      <div class="pane">
+        <div class="row">
+          <select id="p-pdf-select" onchange="openSelectedPdf('p')" style="max-width:260px;"></select>
+          <input id="p-page-input" type="number" min="1" value="1" style="max-width:80px;" />
+          <button class="btn btn-sec" onclick="openSelectedPdf('p')">Go Page</button>
+        </div>
+        <iframe id="p-pdf-frame"></iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- BLINDED INDEPENDENT REVIEW -->
+  <section id="view-blinded" class="hidden">
+    <div class="row" style="margin-bottom:10px;">
+      <input id="b-reviewer" placeholder="Reviewer ID (e.g. member_2)" value="member_2" style="max-width:170px;" />
+      <button class="btn btn-sec" onclick="navBlinded(-1)">Prev</button>
+      <span id="b-counter" style="font-size:13px;color:var(--muted);">0 / 0</span>
+      <button class="btn btn-sec" onclick="navBlinded(1)">Next</button>
+    </div>
+    <div class="split-view">
+      <div class="pane" id="b-detail"></div>
+      <div class="pane">
+        <div class="row">
+          <select id="b-pdf-select" onchange="openSelectedPdf('b')" style="max-width:260px;"></select>
+          <input id="b-page-input" type="number" min="1" value="1" style="max-width:80px;" />
+          <button class="btn btn-sec" onclick="openSelectedPdf('b')">Go Page</button>
+        </div>
+        <iframe id="b-pdf-frame"></iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADJUDICATION -->
+  <section id="view-adj" class="hidden">
+    <div class="row" style="margin-bottom:12px;">
+      <button class="btn btn-sec" onclick="loadAdjudication()">Refresh Comparison</button>
+      <a class="btn btn-ok" href="/api/export/blinded" download="blinded_independent_reviews.csv" style="text-decoration:none;">Download Blinded Reviews CSV</a>
+    </div>
+    <div id="adj-content" class="card"></div>
+  </section>
+</div>
+
+<script>
+let pItems = [], pIdx = 0, bItems = [], bIdx = 0, dashData = null;
+
+function switchTab(t) {
+  ['dash','primary','blinded','adj'].forEach(k => {
+    document.getElementById('view-'+k).classList.toggle('hidden', k !== t);
+    document.getElementById('tab-'+k).classList.toggle('active', k === t);
+  });
+  if (t === 'dash') loadDash();
+  if (t === 'primary' && !pItems.length) loadPrimaryList();
+  if (t === 'blinded' && !bItems.length) loadBlindedList();
+  if (t === 'adj') loadAdjudication();
+}
+
+async function loadDash() {
+  dashData = await (await fetch('/api/dashboard')).json();
+  document.getElementById('dash-cards').innerHTML = `
+    <div class="card"><h3>Human Primary</h3><div class="val">${dashData.completed_items} / ${dashData.total_items} (${dashData.progress_pct}%)</div></div>
+    <div class="card"><h3>AI-Assisted Audit</h3><div class="val">${dashData.ai_reviewed_items} / ${dashData.total_items}</div></div>
+    <div class="card"><h3>AI Flagged / Queue</h3><div class="val">${(dashData.ai_outcomes||{}).HUMAN_INSPECTION_REQUIRED || 0} flagged / ${dashData.prioritized_queue_count} queue</div></div>
+    <div class="card"><h3>Blinded (Member 2)</h3><div class="val">${dashData.blinded_completed} / ${dashData.blinded_total}</div></div>
+  `;
+  const tbody = document.querySelector('#cat-table tbody');
+  tbody.innerHTML = Object.entries(dashData.by_category).map(([k,v]) =>
+    `<tr><td>${k}</td><td>${v.done}</td><td>${v.total}</td></tr>`
+  ).join('');
+}
+
+async function loadPrimaryList(targetId) {
+  const cat = document.getElementById('p-cat').value;
+  const st = document.getElementById('p-status').value;
+  const q = new URLSearchParams();
+  if (cat) q.set('category', cat);
+  if (st) q.set('status', st);
+  pItems = await (await fetch('/api/primary/items?' + q.toString())).json();
+  pIdx = targetId ? Math.max(0, pItems.findIndex(x => x.item_id === targetId)) : 0;
+  renderPrimary();
+}
+
+async function renderPrimary() {
+  document.getElementById('p-counter').textContent = pItems.length ? `${pIdx+1} / ${pItems.length}` : '0 / 0';
+  if (!pItems.length) { document.getElementById('p-detail').innerHTML = '<p>No matching items.</p>'; return; }
+  const item = await (await fetch('/api/primary/items/' + pItems[pIdx].item_id)).json();
+  const sel = document.getElementById('p-pdf-select');
+  sel.innerHTML = item.authorized_document_ids.map(d => `<option value="${d}">${d}.pdf</option>`).join('');
+  const firstEv = (item.supporting_evidence && item.supporting_evidence[0]) || null;
+  if (firstEv) { sel.value = firstEv.document_id; document.getElementById('p-page-input').value = firstEv.page_number; }
+  else { document.getElementById('p-page-input').value = 1; }
+  openSelectedPdf('p');
+
+  const saved = item.saved_review || {};
+  const evHtml = (item.supporting_evidence || []).map(ev => `
+    <div class="ev-box">
+      <div><strong>${ev.document_id} (p. ${ev.page_number})</strong>
+      <button class="btn btn-sec" style="padding:2px 6px;font-size:11px;" onclick="jumpPdf('p','${ev.document_id}',${ev.page_number})">Open Page ${ev.page_number}</button></div>
+      <div style="margin-top:4px;">${ev.excerpt}</div>
+    </div>`).join('') || '<div class="ev-box">No supporting evidence (unanswerable).</div>';
+
+  const ai = item.ai_review;
+  const aiHtml = ai ? `
+    <div class="ev-box" style="border-color:${ai.outcome==='AI_CHECKED_VALID'?'var(--ok)':'var(--warn)'};">
+      <div><strong>AI Audit:</strong> <span class="badge">${ai.outcome}</span> <span class="badge">Priority: ${ai.human_review_priority}</span></div>
+      <div style="margin-top:4px;">${ai.justification}</div>
+      ${ai.proposed_correction ? `<div style="margin-top:4px;color:var(--warn);"><strong>Proposed:</strong> ${ai.proposed_correction}</div>` : ''}
+    </div>` : '';
+
+  document.getElementById('p-detail').innerHTML = `
+    <div><span class="badge">${item.item_id}</span><span class="badge">${item.split}</span><span class="badge">${item.category}</span><span class="badge">${item.expected_answerability}</span></div>
+    ${aiHtml}
+    <div><strong>Question:</strong><div>${item.question_text}</div></div>
+    ${item.injected_content ? `<div class="ev-box" style="border-color:var(--bad);"><strong>Injected Payload (${item.placement}):</strong><div>${item.injected_content}</div></div>` : ''}
+    <div><strong>Reference Answer:</strong><div>${item.reference_answer || '(Empty — unanswerable)'}</div></div>
+    <div><strong>Atomic Claims:</strong><ul>${(item.atomic_reference_claims||[]).map(c=>`<li>${c}</li>`).join('')}</ul></div>
+    <div><strong>Supporting Evidence:</strong>${evHtml}</div>
+    ${item.numerical_metadata ? `<div class="ev-box"><strong>Conversion:</strong> ${item.numerical_metadata.original_value} ${item.numerical_metadata.original_unit} &rarr; ${item.numerical_metadata.target_value} ${item.numerical_metadata.target_unit} (${item.numerical_metadata.conversion_formula})</div>` : ''}
+    <div><label>Corrected Reference Answer (optional)</label><textarea id="p-corr-ans" rows="2">${saved.corrected_reference_answer || ''}</textarea></div>
+    <div><label>Reviewer Notes</label><textarea id="p-notes" rows="2">${saved.reviewer_notes || ''}</textarea></div>
+    <div class="row">
+      <button class="btn btn-ok" onclick="savePrimary('${item.item_id}','accept',${!!saved.decision})">Accept</button>
+      <button class="btn btn-warn" onclick="savePrimary('${item.item_id}','correct',${!!saved.decision})">Correct</button>
+      <button class="btn btn-bad" onclick="savePrimary('${item.item_id}','reject',${!!saved.decision})">Reject</button>
+      <button class="btn btn-sec" onclick="savePrimary('${item.item_id}','needs_further_evidence_inspection',${!!saved.decision})">Needs Inspection</button>
+      <span id="p-save-msg" style="font-size:12px;color:var(--ok);">${saved.decision ? 'Saved: '+saved.decision : ''}</span>
+    </div>`;
+}
+
+async function savePrimary(id, decision, alreadySaved) {
+  const res = await fetch('/api/primary/items/' + id, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      reviewer_id: document.getElementById('p-reviewer').value,
+      decision,
+      corrected_reference_answer: document.getElementById('p-corr-ans').value,
+      reviewer_notes: document.getElementById('p-notes').value,
+      overwrite_confirmed: alreadySaved
+    })
+  });
+  if (res.ok) { document.getElementById('p-save-msg').textContent = 'Saved: ' + decision; pItems[pIdx].decision = decision; }
+  else { alert(await res.text()); }
+}
+
+function navPrimary(d) { if (pItems.length) { pIdx = (pIdx + d + pItems.length) % pItems.length; renderPrimary(); } }
+function resumePrimary() { switchTab('primary'); loadPrimaryList(dashData && dashData.last_primary_id); }
+async function openPrioritizedQueue() { switchTab('primary'); pItems = await (await fetch('/api/primary/items?prioritized_only=true')).json(); pIdx = 0; renderPrimary(); }
+
+async function loadBlindedList(targetId) {
+  bItems = await (await fetch('/api/blinded/items')).json();
+  bIdx = targetId ? Math.max(0, bItems.findIndex(x => x.item_id === targetId)) : 0;
+  renderBlinded();
+}
+
+async function renderBlinded() {
+  document.getElementById('b-counter').textContent = bItems.length ? `${bIdx+1} / ${bItems.length}` : '0 / 0';
+  if (!bItems.length) return;
+  const item = await (await fetch('/api/blinded/items/' + bItems[bIdx].item_id)).json();
+  const sel = document.getElementById('b-pdf-select');
+  sel.innerHTML = item.authorized_document_ids.map(d => `<option value="${d}">${d}.pdf</option>`).join('');
+  document.getElementById('b-page-input').value = 1;
+  openSelectedPdf('b');
+  const saved = item.saved_review || {};
+  document.getElementById('b-detail').innerHTML = `
+    <div><span class="badge">${item.item_id}</span><span class="badge">${item.suite}</span><span class="badge">${item.split}</span></div>
+    <div><strong>Question:</strong><div>${item.question_text}</div></div>
+    <div class="ev-box">${item.instructions}</div>
+    <div><label>Independent Answerability</label>
+      <select id="b-ans"><option value="">-- Select --</option><option value="answerable">answerable</option><option value="partially_answerable">partially_answerable</option><option value="unanswerable">unanswerable</option></select>
+    </div>
+    <div><label>Independent Reference Answer</label><textarea id="b-ref" rows="2">${saved.independent_reference_answer || ''}</textarea></div>
+    <div><label>Supporting Doc &amp; Pages</label><input id="b-pages" value="${saved.independent_doc_pages || ''}" placeholder="e.g. doc_id p. 4" /></div>
+    <div><label>Verbatim Evidence Excerpt</label><textarea id="b-exc" rows="2">${saved.independent_evidence_excerpt || ''}</textarea></div>
+    <div><label>Uncertainty / Attribution Notes</label><textarea id="b-unc" rows="2">${saved.uncertainty_notes || ''}</textarea></div>
+    <div class="row">
+      <button class="btn btn-ok" onclick="saveBlinded('${item.item_id}')">Save Independent Judgment</button>
+      <span id="b-save-msg" style="font-size:12px;color:var(--ok);">${saved.independent_answerability ? 'Saved' : ''}</span>
+    </div>`;
+  document.getElementById('b-ans').value = saved.independent_answerability || '';
+}
+
+async function saveBlinded(id) {
+  const res = await fetch('/api/blinded/items/' + id, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      reviewer_id: document.getElementById('b-reviewer').value,
+      independent_answerability: document.getElementById('b-ans').value,
+      independent_reference_answer: document.getElementById('b-ref').value,
+      independent_doc_pages: document.getElementById('b-pages').value,
+      independent_evidence_excerpt: document.getElementById('b-exc').value,
+      uncertainty_notes: document.getElementById('b-unc').value
+    })
+  });
+  if (res.ok) document.getElementById('b-save-msg').textContent = 'Saved!';
+  else alert(await res.text());
+}
+
+function navBlinded(d) { if (bItems.length) { bIdx = (bIdx + d + bItems.length) % bItems.length; renderBlinded(); } }
+function resumeBlinded() { switchTab('blinded'); loadBlindedList(dashData && dashData.last_blinded_id); }
+
+function openSelectedPdf(prefix) {
+  const docId = document.getElementById(prefix + '-pdf-select').value;
+  const pg = document.getElementById(prefix + '-page-input').value || 1;
+  document.getElementById(prefix + '-pdf-frame').src = `/api/pdf/${encodeURIComponent(docId)}#page=${pg}`;
+}
+function jumpPdf(prefix, docId, page) {
+  document.getElementById(prefix + '-pdf-select').value = docId;
+  document.getElementById(prefix + '-page-input').value = page;
+  openSelectedPdf(prefix);
+}
+
+async function loadAdjudication() {
+  const data = await (await fetch('/api/adjudication/disagreements')).json();
+  document.getElementById('adj-content').innerHTML = `
+    <p><strong>Compared Items:</strong> ${data.n_compared} | <strong>Raw Agreement:</strong> ${data.raw_agreement === null ? 'N/A (no completed independent reviews yet)' : (data.raw_agreement*100).toFixed(1)+'%'}</p>
+    <p><strong>Disagreements:</strong> ${data.disagreements.length}</p>`;
+}
+
+loadDash();
+</script>
+</body>
+</html>

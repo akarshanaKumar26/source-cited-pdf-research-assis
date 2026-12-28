@@ -287,6 +287,7 @@ def validate_annotations_and_leakage(
     annotations: list[AnnotationRecord],
     *,
     near_duplicate_threshold: float = 0.85,
+    require_approved_held_out: bool = True,
 ) -> list[str]:
     """Validate annotation uniqueness, split leakage, regression isolation, and near-duplicates."""
     errors: list[str] = []
@@ -320,7 +321,7 @@ def validate_annotations_and_leakage(
         prior_questions.append((rec.question_id, rec.question_text))
 
         if rec.split == "held_out":
-            if rec.review_status != "approved":
+            if require_approved_held_out and rec.review_status != "approved":
                 errors.append(
                     f"held_out question {rec.question_id} must have review_status='approved' "
                     f"(got {rec.review_status!r})"
