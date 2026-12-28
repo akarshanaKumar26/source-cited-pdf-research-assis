@@ -4,6 +4,7 @@ review_packages/
 adversarial_pdfs/
 private_authoring/
 review_state/
+cache/
 pdfs/
 *.csv
 *.json

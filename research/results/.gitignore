@@ -1,0 +1,4 @@
+# Keep all local experimental outputs Git-ignored
+*
+!.gitignore
+!.gitkeep
