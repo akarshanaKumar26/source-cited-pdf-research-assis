@@ -262,7 +262,7 @@ class ExperimentResultRecord(BaseModel):
     retained_claims_count: int = Field(ge=0)
     supported_claims_count: int = Field(ge=0)
     supported_claims_judged: bool | None = None
-    answer_status: Literal["answered", "partial_answer", "abstained"] | None = None
+    answer_status: Literal["answered", "partially_answered", "abstained"] | None = None
     cited_claims_count: int = Field(default=0, ge=0)
     valid_citations_count: int = Field(ge=0)
     total_citations_count: int = Field(ge=0)
