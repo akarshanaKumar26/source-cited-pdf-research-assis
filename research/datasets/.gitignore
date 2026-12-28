@@ -2,6 +2,8 @@
 backups/
 review_packages/
 adversarial_pdfs/
+private_authoring/
+review_state/
 pdfs/
 *.csv
 *.json
